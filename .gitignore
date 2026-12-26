@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-e2e/
+.local-db/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+
+# Private sales notes: this repository is public
+docs/COLOMBO_OUTREACH.md
+private/
+backups/

@@ -9,8 +9,8 @@ export default defineConfig(({ mode, command }) => {
   // With no Supabase address, "npm run dev" uses the free local database.
   const local = command === "serve" && !remote && mode !== "test";
   return {
-    plugins: [react(), ...(local ? [localBackendPlugin(".local-db")] : [])],
-    server: { watch: { ignored: ["**/.local-db/**"] } },
+    plugins: [react(), ...(local ? [localBackendPlugin(".local-data")] : [])],
+    server: { watch: { ignored: ["**/.local-data/**"] } },
     test: { include: ["tests/**/*.test.ts"] },
   };
 });

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { COUNCIL, codeOf, rpc, type Category, type Council, type ErrorCode, type Report } from "../api.ts";
+import { COUNCIL, codeOf, rpc, type Category, type Council, type ErrorCode, type Nearby, type Report } from "../api.ts";
 import { firstLanguage, LANGUAGES, words, type Language, type Words } from "../i18n.ts";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
 import { PhotoPair, Title, useLoad } from "../ui.tsx";
@@ -9,6 +9,7 @@ const MapPicker = lazy(() => import("./MapPicker.tsx"));
 type Saved = { token: string; ref: string; category: Category };
 const MINE = "civicconnect.reports";
 const mine = (): Saved[] => { try { return JSON.parse(localStorage.getItem(MINE) ?? "[]"); } catch { return []; } };
+const remember = (r: Saved) => { try { localStorage.setItem(MINE, JSON.stringify([r, ...mine().filter((x) => x.token !== r.token)].slice(0, 50))); } catch { /* the page still shows the link */ } };
 const newToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
 export function Resident({ path }: { path: string }) {
@@ -44,12 +45,28 @@ function Form({ w }: { w: Words }) {
   const [category, setCategory] = useState<Category | null>(null);
   const [point, setPoint] = useState<Point | null>(null);
   const [place, setPlace] = useState(""), [description, setDescription] = useState("");
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null), [near, setNear] = useState<Nearby[]>([]);
   const [busy, setBusy] = useState<"" | "photo" | "sending" | "locating">("");
   const [error, setError] = useState(""), [mapNote, setMapNote] = useState("");
   const alert = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) alert.current?.scrollIntoView({ block: "center" }); }, [error]);
 
+  // Only a helpful extra: if this check fails, the form carries on without it.
+  useEffect(() => {
+    setNear([]);
+    if (!point) return;
+    let current = true;
+    rpc<Nearby[]>("nearby_issues", { p_council: COUNCIL, p_lat: point.lat, p_lng: point.lng }).then((found) => { if (current) setNear(found); }, () => {});
+    return () => { current = false; };
+  }, [point]);
+  async function join(n: Nearby) {
+    setError(""); setBusy("sending");
+    try {
+      const r = await rpc<{ ref: string; category: Category }>("join_report", { p_council: COUNCIL, p_token: token, p_issue: n.id });
+      remember({ token, ...r });
+      location.replace(`#/t/${token}`);
+    } catch (e) { setBusy(""); if (codeOf(e) === "changed") setNear((list) => list.filter((x) => x.id !== n.id)); setError(w[codeOf(e)]); }
+  }
   function pick(p: Point) {
     if (council.data && !inside(council.data, p)) return setMapNote(w.outside_area);
     setMapNote(""); setPoint(p);
@@ -71,7 +88,7 @@ function Form({ w }: { w: Words }) {
     setError(""); setBusy("sending");
     try {
       const { ref } = await rpc<{ ref: string }>("create_report", { p_council: COUNCIL, p_token: token, p_category: category, p_lat: point.lat, p_lng: point.lng, p_place: place, p_description: description, p_photo: photo });
-      try { localStorage.setItem(MINE, JSON.stringify([{ token, ref, category }, ...mine().filter((r) => r.token !== token)].slice(0, 50))); } catch { /* the page still shows the link */ }
+      remember({ token, ref, category });
       location.replace(`#/t/${token}`);
     } catch (e) { setBusy(""); setError(w[codeOf(e)]); }
   }
@@ -85,6 +102,9 @@ function Form({ w }: { w: Words }) {
     <button className="alt" disabled={busy === "locating"} onClick={locate}>{busy === "locating" ? w.wait : w.locate}</button>
     <p className="small warn" role="status">{mapNote}</p>
     <div className="mapbox">{council.data && <Suspense fallback={w.wait}><MapPicker council={council.data} value={point} onPick={pick} label={w.tap} /></Suspense>}</div>
+    {near.length > 0 && <div className="note" role="status"><b>{w.near}</b>
+      {near.map((n) => <div className="near" key={n.id}><span>{w[n.category]}<br /><span className="small">{n.metres} {w.metres} · {w.people}: {n.people}</span></span><button disabled={busy !== ""} onClick={() => join(n)}>{w.nearYes}</button></div>)}
+      <p className="small">{w.nearNo}</p></div>}
     <label htmlFor="place">{w.place}</label><input id="place" maxLength={120} value={place} onChange={(e) => setPlace(e.target.value)} autoComplete="off" />
     <div className="lab">{w.photo}</div>
     {photo && <img className="preview" src={photoUrl(photo)} alt={w.yourPhoto} />}
@@ -117,14 +137,16 @@ function Track({ token, w, lang }: { token: string; w: Words; lang: Language }) 
   }
   const back = <a className="back" href="#/">← {w.back}</a>;
   if (!r) return <>{back}{error ? <><p className="err" role="alert">{error === "not_found" ? w.badLink : w[error]}</p><button className="alt" onClick={reload}>{w.retry}</button></> : <p>{w.wait}</p>}</>;
-  const open = !["closed", "rejected", "fix_submitted"].includes(r.status);
+  const open = !["closed", "unconfirmed", "rejected", "fix_submitted"].includes(r.status);
   return <>{back}
     <Title>{w[r.category]}</Title>
     <p><span className={`tag ${r.status}`}>{w[`s_${r.status}`]}</span> <span className="mute">{r.ref}</span></p>
-    <p>{r.place}{r.description && <><br />{r.description}</>}{open && <><br /><span className="mute">{w.due}: {date(r.due_at)}</span></>}</p>
+    <p>{r.place && <>{r.place}<br /></>}{r.description && <>{r.description}<br /></>}<span className="mute">{w.people}: {r.people}{open && <><br />{w.due}: {date(r.due_at)}</>}</span></p>
+    {open && new Date(r.due_at) < new Date() && <p className="late-line">{w.late}</p>}
     {(problem || error) && <p className="err" role="alert">{w[(problem ?? error)!]}</p>}
     <PhotoPair photos={r.photos} load={(id) => rpc<string>("report_photo", { p_token: token, p_photo: id })} words={{ before: w.before, after: w.after, wait: w.afterWait }} />
-    {r.status === "fix_submitted" && <div className="note"><b>{w.ask}</b><div className="row"><button disabled={busy} onClick={() => answer(true)}>{w.yes}</button><button className="danger" disabled={busy} onClick={() => answer(false)}>{w.no}</button></div></div>}
+    {r.status === "fix_submitted" && r.answered && <p className="note">{w.answered}</p>}
+    {r.status === "fix_submitted" && !r.answered && <div className="note"><b>{w.ask}</b><div className="row"><button disabled={busy} onClick={() => answer(true)}>{w.yes}</button><button className="danger" disabled={busy} onClick={() => answer(false)}>{w.no}</button></div></div>}
     {r.status === "closed" && <p>{w.thanks}</p>}
     <div className="keep"><p>{w.keep}</p><button className="alt" onClick={copy}>{copied ? w.copied : w.copy}</button></div>
     <h2>{w.updates}</h2>

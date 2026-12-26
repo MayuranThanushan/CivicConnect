@@ -22,8 +22,8 @@ export function Title({ children }: { children: ReactNode }) {
   return <h1 ref={ref} tabIndex={-1}>{children}</h1>;
 }
 
-export function PhotoPair({ photos, load, words }: { photos: Photo[]; load: (id: string) => Promise<string>; words: { before: string; after: string; wait: string } }) {
-  const before = photos.find((p) => p.kind === "before"), after = photos.filter((p) => p.kind === "after").at(-1);
+export function PhotoPair({ photos, load, words }: { photos: Photo[] | null; load: (id: string) => Promise<string>; words: { before: string; after: string; wait: string } }) {
+  const before = photos?.find((p) => p.kind === "before"), after = photos?.filter((p) => p.kind === "after").at(-1);
   return <div className="pair">
     <figure>{before && <LoadedPhoto key={before.id} id={before.id} alt={words.before} load={load} />}<figcaption>{words.before}</figcaption></figure>
     <figure>{after ? <LoadedPhoto key={after.id} id={after.id} alt={words.after} load={load} /> : <div className="empty">{words.wait}</div>}<figcaption>{words.after}</figcaption></figure>

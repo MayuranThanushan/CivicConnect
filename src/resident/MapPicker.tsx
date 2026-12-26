@@ -11,7 +11,8 @@ export default function MapPicker({ council, value, onPick, label }: { council: 
   pick.current = onPick;
   useEffect(() => {
     const area = L.latLngBounds([council.south, council.west], [council.north, council.east]);
-    const m = L.map(box.current!, { maxBounds: area.pad(0.3), minZoom: 13 }).setView(area.getCenter(), 15);
+    // No zoom animation: Leaflet fails if the page changes while one is running.
+    const m = L.map(box.current!, { zoomAnimation: false, maxBounds: area.pad(0.3), minZoom: 13 }).setView(area.getCenter(), 15);
     m.attributionControl.setPrefix(false);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
     m.on("click", (e) => pick.current({ lat: e.latlng.lat, lng: e.latlng.lng }));

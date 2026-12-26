@@ -18,10 +18,11 @@ Open the address it prints. The staff page is at `#/staff`.
 | Practice account | Role |
 |---|---|
 | officer@example.test | Officer: assigns or declines reports |
+| manager@example.test | Manager: same as officer, for the head of department |
 | field.a@example.test | Field worker, Team A |
 | field.b@example.test | Field worker, Team B |
 
-The password for all of them is `local-only`. They exist only on your computer. Local data is kept in `.local-db`; stop the app and delete that folder to start fresh.
+The password for all of them is `local-only`. They exist only on your computer. Your practice reports survive updates: restart `npm run dev` after getting a new version. Local data is kept in `.local-db`; stop the app and delete that folder to start fresh.
 
 ## Check it
 
@@ -31,7 +32,8 @@ The password for all of them is `local-only`. They exist only on your computer. 
 
 | Place | What |
 |---|---|
-| `supabase/migrations/0001_core.sql` | All rules: who can do what, and in which order |
+| `supabase/migrations/` | All rules: who can do what, and in which order. Run in number order |
+| `supabase/schedule.sql` | Hourly check for late and unanswered jobs |
 | `supabase/pilot.sql` | Trial area, categories, deadlines, teams |
 | `src/resident`, `src/staff` | The pages |
 | `src/i18n.ts` | Sinhala, Tamil and English wording |

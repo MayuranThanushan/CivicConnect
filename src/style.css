@@ -54,3 +54,19 @@ figure { margin: 0; } figcaption { font-size: 14px; color: var(--mute); margin-t
 .time li:last-child { border-color: transparent; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 @media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); } }
+nav { display: flex; gap: 4px; }
+nav a { padding: 10px; font-weight: 600; text-decoration: none; color: var(--ink); border-bottom: 3px solid transparent; }
+nav a[aria-current] { color: var(--main); border-color: var(--main); }
+.push { margin-left: auto; margin-bottom: 12px; }
+.tag.unconfirmed { background: var(--wait-soft); color: var(--wait); }
+.late-line { color: var(--late); font-weight: 600; }
+.near { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 12px 0; }
+.near button { flex-shrink: 0; }
+.big { font-size: 20px; } .big strong { font-size: 40px; line-height: 1; margin-right: 6px; } .card p:last-child { margin-bottom: 0; }
+.nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.nums div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 14px; } .nums div + div { border-left: 1px solid var(--line); }
+.nums dd { margin: 0; font-size: 30px; font-weight: 700; line-height: 1.2; } .nums dt { font-size: 14px; } .nums .bad { color: var(--late); }
+.scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; overflow-wrap: normal; } th, td { padding: 10px 12px; text-align: right; font-variant-numeric: tabular-nums; } th:first-child { text-align: left; }
+thead th { font-size: 14px; color: var(--mute); } tbody tr { border-top: 1px solid var(--line); }
+@media (max-width: 480px) { th, td { padding: 10px 7px; } }

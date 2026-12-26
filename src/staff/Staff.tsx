@@ -1,16 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { codeOf, signedIn, signIn, signOut, staffRpc, type ErrorCode, type Job, type JobDetail, type Profile } from "../api.ts";
-import { words } from "../i18n.ts";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
 import { PhotoPair, Title, useLoad } from "../ui.tsx";
+import { Results } from "./Results.tsx";
+import { BLOCKED, date, status, w } from "./shared.tsx";
 
-const w = words.en;
 const VIEWS = [["open", "To do"], ["waiting", "Waiting for the resident"], ["closed", "Closed"]] as const;
-const BLOCKED = [["disposal_closed", "Disposal site is closed"], ["vehicle", "No vehicle"], ["access", "Cannot reach the place"]];
 const NO_PHOTO = [["unsafe", "Not safe to take a photo"], ["dark", "Too dark"], ["no_camera", "No working camera"]];
 const REJECT = [["not_found", "No garbage found there"], ["not_council", "Not the council's responsibility"], ["unsuitable", "Unsuitable report or photo"]];
-const status = (j: Job) => <><span className={`tag ${j.status}`}>{j.status === "fix_submitted" ? "Waiting for the resident" : w[`s_${j.status}`]}</span>{j.overdue && <> <span className="tag late">Overdue</span></>}</>;
-const date = (iso: string, time = false) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", dateStyle: "medium", ...(time ? { timeStyle: "short" } : {}) }).format(new Date(iso));
 
 export default function Staff({ jobId }: { jobId?: string }) {
   const [inside, setInside] = useState(signedIn);
@@ -39,8 +36,9 @@ function Workspace({ jobId, leave }: { jobId?: string; leave: () => void }) {
   if (!me.data) return <main className="narrow">{me.error
     ? <><p className="err" role="alert">{me.error === "not_allowed" ? "This account is not on the staff list. Ask your administrator." : w[me.error]}</p><div className="row"><button onClick={me.reload}>Try again</button>{out}</div></>
     : <p>{w.wait}</p>}</main>;
-  return <><header><div className="bar"><a className="brand" href="#/staff">CivicConnect</a><span className="small mute">{me.data.name}, {me.data.council}</span>{out}</div></header>
-    <main>{jobId ? <Detail key={jobId} id={jobId} me={me.data} leave={leave} /> : <List leave={leave} />}</main></>;
+  return <><header><div className="bar"><a className="brand" href="#/staff">CivicConnect</a>{me.data.role !== "field" && <nav><a href="#/staff" aria-current={jobId === "results" ? undefined : "page"}>Jobs</a><a href="#/staff/results" aria-current={jobId === "results" ? "page" : undefined}>Results</a></nav>}
+    <span className="small mute">{me.data.name}, {me.data.council}</span>{out}</div></header>
+    <main>{jobId === "results" ? <Results leave={leave} /> : jobId ? <Detail key={jobId} id={jobId} me={me.data} leave={leave} /> : <List leave={leave} />}</main></>;
 }
 
 function List({ leave }: { leave: () => void }) {
@@ -52,7 +50,7 @@ function List({ leave }: { leave: () => void }) {
     {jobs.error && <p className="err" role="alert">{w[jobs.error]}</p>}
     {!jobs.data && !jobs.error && <p>{w.wait}</p>}
     {jobs.data?.length === 0 && <p className="mute">Nothing here.</p>}
-    <div className="grid">{jobs.data?.map((j) => <a className="issue" key={j.id} href={`#/staff/${j.id}`}><b>{w[j.category]}</b><span>{j.place}</span><span className="small mute">{j.ref} · Due {date(j.due_at)}{j.team && ` · ${j.team}`}</span><span>{status(j)}</span></a>)}</div>
+    <div className="grid">{jobs.data?.map((j) => <a className="issue" key={j.id} href={`#/staff/${j.id}`}><b>{w[j.category]}</b><span>{j.place}</span><span className="small mute">{j.ref} · Due {date(j.due_at)}{j.team && ` · ${j.team}`}{j.people > 1 && ` · ${j.people} people`}</span><span>{status(j)}</span></a>)}</div>
   </>;
 }
 
@@ -84,7 +82,7 @@ function Detail({ id, me, leave }: { id: string; me: Profile; leave: () => void 
   return <>{back}<Title>{w[j.category]}</Title><p>{status(j)}</p>
     {(problem || error) && <p className="err" role="alert">{problem === "changed" ? "Someone else updated this job. Here is the latest." : w[(problem ?? error)!]}</p>}
     <div className="split"><div>
-      <p><b>{j.place}</b>{j.description && <><br />{j.description}</>}<br /><span className="mute">{j.ref} · Due {date(j.due_at)}{j.team && ` · ${j.team}`}{j.reopened_count > 0 && ` · Reopened ${j.reopened_count}×`}</span></p>
+      <p><b>{j.place}</b>{j.description && <><br />{j.description}</>}<br /><span className="mute">{j.ref} · Due {date(j.due_at)}{j.team && ` · ${j.team}`}{j.people > 1 && ` · ${j.people} people reported this`}{j.reopened_count > 0 && ` · Reopened ${j.reopened_count}×`}</span></p>
       <a className="btn alt" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${j.lat},${j.lng}`}>Get directions</a>
       <PhotoPair photos={j.photos} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, wait: "Photo appears here when the work is done" }} />
     </div><div>
@@ -101,7 +99,8 @@ function Detail({ id, me, leave }: { id: string; me: Profile; leave: () => void 
         <button className="wide" disabled={busy || !(photo || noPhoto)} onClick={() => act("submit_fix", { p_photo: photo, p_reason: photo ? null : noPhoto })}>Submit as fixed</button></section>}
       {["assigned", "in_progress"].includes(j.status) && <section className="card"><Choice id="blocked" label="Delayed? Tell the resident why" options={BLOCKED} value={blocked} set={setBlocked} />
         <button className="alt" disabled={busy || !blocked} onClick={() => act("block_issue", { p_reason: blocked })}>Record the delay</button></section>}
-      <h2>Activity log</h2><ol className="time">{[...j.events].reverse().map((e, i) => <li key={i}><b>{LOG[e.kind]}</b>{e.note && <div>{e.kind === "assigned" ? e.note : w[`n_${e.note}` as keyof typeof w]}</div>}<div className="small mute">{date(e.at, true)} · {e.actor ?? "Resident"}</div></li>)}</ol>
+      <h2>Activity log</h2><ol className="time">{[...j.events].reverse().map((e, i) => <li key={i}><b>{LOG[e.kind]}</b>{e.note && <div>{e.kind === "assigned" ? e.note : w[`n_${e.note}` as keyof typeof w]}</div>}<div className="small mute">{date(e.at, true)} · {e.actor ?? (["overdue", "auto_closed", "auto_confirmed"].includes(e.kind) ? "Automatic" : "Resident")}</div></li>)}</ol>
     </div></div></>;
 }
-const LOG = { submitted: "Report received", assigned: "Assigned", started: "Work started", blocked: "Delayed", fix_submitted: "Submitted as fixed", confirmed: "Fix confirmed", reopened: "Reopened: not fixed", rejected: "Not accepted" };
+const LOG = { submitted: "Report received", assigned: "Assigned", started: "Work started", blocked: "Delayed", fix_submitted: "Submitted as fixed", confirmed: "Fix confirmed", reopened: "Reopened: not fixed", rejected: "Not accepted",
+  overdue: "Late", joined: "Another resident reported this", others_confirmed: "Another resident says it is fixed", auto_closed: "Closed after 7 days without an answer", auto_confirmed: "Closed after 7 days, with a resident's yes" };

@@ -18,7 +18,7 @@ alter default privileges in schema public grant execute on functions to anon, au
 alter default privileges in schema public grant all on tables to anon, authenticated;`;
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-export const USERS = { officer: id(1), fieldA: id(2), fieldB: id(3), other: id(4), stranger: id(5) };
+export const USERS = { officer: id(1), fieldA: id(2), fieldB: id(3), other: id(4), stranger: id(5), manager: id(6) };
 export const LOCAL_PASSWORD = "local-only";
 
 const PEOPLE = `
@@ -27,23 +27,41 @@ insert into auth.users values
   ('${USERS.fieldA}', 'field.a@example.test', '${LOCAL_PASSWORD}'),
   ('${USERS.fieldB}', 'field.b@example.test', '${LOCAL_PASSWORD}'),
   ('${USERS.other}', 'other@example.test', '${LOCAL_PASSWORD}'),
-  ('${USERS.stranger}', 'stranger@example.test', '${LOCAL_PASSWORD}');
-insert into app.councils (id, name, ref_prefix, south, west, north, east) values ('other', 'Other council', 'OTH', 7.0, 80.0, 7.1, 80.1);
-insert into app.categories (council_id, code, fix_days) values ('other', 'overflowing', 3);
-insert into app.teams (council_id, id, name) values ('other', 1, 'Other team');
+  ('${USERS.stranger}', 'stranger@example.test', '${LOCAL_PASSWORD}'),
+  ('${USERS.manager}', 'manager@example.test', '${LOCAL_PASSWORD}') on conflict do nothing;
+insert into app.councils (id, name, ref_prefix, south, west, north, east) values ('other', 'Other council', 'OTH', 7.0, 80.0, 7.1, 80.1) on conflict do nothing;
+insert into app.categories (council_id, code, fix_days) values ('other', 'overflowing', 3) on conflict do nothing;
+insert into app.teams (council_id, id, name) values ('other', 1, 'Other team') on conflict do nothing;
 insert into app.staff (user_id, council_id, name, role, team_id) values
   ('${USERS.officer}', 'colombo', 'Local Officer', 'officer', null),
   ('${USERS.fieldA}', 'colombo', 'Local Field A', 'field', 1),
   ('${USERS.fieldB}', 'colombo', 'Local Field B', 'field', 2),
-  ('${USERS.other}', 'other', 'Other Officer', 'officer', null);`;
+  ('${USERS.other}', 'other', 'Other Officer', 'officer', null),
+  ('${USERS.manager}', 'colombo', 'Local Manager', 'manager', null) on conflict do nothing;`;
 
 export type Caller = { userId?: string; ip?: string };
 export class UnknownFunction extends Error {}
 
-export async function createLocalDb(dataDir?: string) {
-  const pg = await PGlite.create(dataDir ? { dataDir } : {});
-  const { rows } = await pg.query<{ ready: boolean }>("select to_regnamespace('app') is not null as ready");
-  if (!rows[0]!.ready) await pg.exec(`begin;${PLATFORM}${sql("migrations/0001_core.sql")}${sql("pilot.sql")}${PEOPLE};commit;`);
+const MIGRATIONS = ["0001_core.sql", "0002_accountability.sql"];
+
+/** Applies whatever this database has not had yet, so practice data survives updates. */
+async function prepare(pg: PGlite) {
+  const one = async (q: string) => (await pg.query<{ yes: boolean }>(`select ${q} as yes`)).rows[0]!.yes;
+  const started = await one("to_regnamespace('app') is not null");
+  let todo = started ? "" : PLATFORM;
+  if (!(await one("to_regclass('auth.applied') is not null"))) todo += "create table auth.applied (file text primary key);" + (started ? "insert into auth.applied values ('0001_core.sql');" : "");
+  const done = todo ? (started ? ["0001_core.sql"] : []) : (await pg.query<{ file: string }>("select file from auth.applied")).rows.map((r) => r.file);
+  for (const file of MIGRATIONS.filter((f) => !done.includes(f))) {
+    todo += sql(`migrations/${file}`) + `insert into auth.applied values ('${file}');`;
+    if (file === MIGRATIONS[0]) todo += sql("pilot.sql");
+  }
+  if (todo) await pg.exec(`begin;${todo}${PEOPLE};commit;`);
+}
+
+export async function createLocalDb(options: { dataDir?: string; pg?: PGlite; sample?: boolean } = {}) {
+  const pg = options.pg ?? (await PGlite.create(options.dataDir ? { dataDir: options.dataDir } : {}));
+  await prepare(pg);
+  if (options.sample) await pg.exec(readFileSync(new URL("./sample.sql", import.meta.url), "utf8"));
 
   /** Runs a public function the way Supabase's web interface would. */
   async function call<T = any>(name: string, args: Record<string, unknown> = {}, who: Caller = {}): Promise<T> {

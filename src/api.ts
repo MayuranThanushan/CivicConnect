@@ -1,12 +1,19 @@
 export type Category = "not_collected" | "overflowing" | "dumped";
-export type Status = "submitted" | "assigned" | "in_progress" | "fix_submitted" | "closed" | "reopened" | "rejected";
-export type EventKind = "submitted" | "assigned" | "started" | "blocked" | "fix_submitted" | "confirmed" | "reopened" | "rejected";
+export type Status = "submitted" | "assigned" | "in_progress" | "fix_submitted" | "closed" | "unconfirmed" | "reopened" | "rejected";
+export type EventKind = "submitted" | "assigned" | "started" | "blocked" | "fix_submitted" | "confirmed" | "reopened" | "rejected" | "overdue" | "joined" | "others_confirmed" | "auto_closed" | "auto_confirmed";
 export type Photo = { id: string; kind: "before" | "after" };
 export type LogEntry = { kind: EventKind; note: string | null; at: string; actor?: string | null };
 export type Council = { id: string; name: string; south: number; west: number; north: number; east: number; categories: Category[] };
-export type Report = { ref: string; category: Category; place: string; description: string; status: Status; due_at: string; created_at: string; events: LogEntry[]; photos: Photo[] };
-export type Job = { id: string; ref: string; category: Category; place: string; status: Status; lat: number; lng: number; due_at: string; created_at: string; team: string | null; overdue: boolean };
+export type Report = { ref: string; category: Category; place: string; description: string; status: Status; due_at: string; created_at: string; events: LogEntry[]; photos: Photo[]; people: number; first: boolean; answered: boolean };
+export type Nearby = { id: string; category: Category; created_at: string; people: number; metres: number };
+export type Job = { id: string; ref: string; category: Category; place: string; status: Status; lat: number; lng: number; due_at: string; created_at: string; team: string | null; overdue: boolean; people: number };
 export type JobDetail = Job & Pick<Report, "description" | "events" | "photos"> & { team_id: number | null; reopened_count: number };
+export type Dashboard = {
+  days: number; decided: number; on_time: number; open: number; overdue: number; waiting: number; confirmed: number; unconfirmed: number; reopened: number;
+  teams: { name: string; open: number; overdue: number; confirmed: number; unconfirmed: number }[];
+  attention: { id: string; ref: string; category: Category; place: string; due_at: string; late_step: number; reopened_count: number; people: number; team: string | null; reason: string | null }[];
+  recent: { id: string; ref: string; category: Category; place: string; created_at: string; fixed_at: string; photos: Photo[] }[];
+};
 export type Profile = { name: string; role: "field" | "officer" | "manager"; council: string; teams: { id: number; name: string }[] };
 
 export const COUNCIL = "colombo";

@@ -8,7 +8,7 @@ test("the security rules are on and block nothing the app needs", async ({ page 
   const res = await page.goto("/");
   expect(res!.headers()["content-security-policy"]).toContain("default-src 'none'");
   await fillReport(page, "Policy Street");
-  await page.getByRole("button", { name: "Send report" }).click();
+  await page.getByRole("button", { name: "Send complaint" }).click();
   await expect(page.getByAltText("Before")).toBeVisible();
   expect(problems).toEqual([]);
 });

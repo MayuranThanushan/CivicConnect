@@ -1,48 +1,73 @@
 # CivicConnect
 
-Residents report garbage, council teams fix it with proof, and residents confirm it. First trial area: Wellawatte, Colombo.
+A complaint system for Sri Lanka's local councils. Citizens report problems such as potholes, broken street lights, blocked drains and missed garbage. The right council assigns the work, fixes it with a photo as proof, and the citizen confirms it.
 
-Independent project. Not an official council service.
+This is a personal freelance project. It is not an official government service.
+
+## What it does
+
+**Citizens** (Sinhala, Tamil or English)
+- File a complaint with a map pin and photo, as a guest or with an account
+- Track it by reference number, message the council, confirm or reopen the fix, and rate it
+- Join a complaint a neighbour already made
+
+**Council staff** (English only)
+
+| Role | Can do |
+|---|---|
+| Field worker | See their own jobs, start work, upload proof of the fix |
+| Officer | Set priority, assign, reply, reject, or move a complaint to another council. Can be limited to one department |
+| Manager | Everything an officer does, plus see late work passed up to them, and manage the staff of one council |
+| Administrator | See every council, add councils, set deadlines and starting priorities, manage all staff |
+
+Priority sets the deadline: urgent means the next working day, high halves the normal time and low doubles it. Late work moves up to the manager by itself.
+
+It covers all 25 districts: 29 municipal councils, plus one desk per district for everywhere else. An administrator can add urban councils and pradeshiya sabhas in the app.
 
 ## Run it on your computer
 
-Needs Node.js 22 or newer. No accounts and no internet service to pay for.
+Needs Node.js 22 or newer. No accounts and nothing to pay.
 
 ```
 npm install
 npm run dev
 ```
 
-Open the address it prints. The staff page is at `#/staff`.
+Open the address it prints. Practice accounts, all with the password `local-only`:
 
-| Practice account | Role |
+| Email | Role |
 |---|---|
-| officer@example.test | Officer: assigns or declines reports |
-| manager@example.test | Manager: same as officer, for the head of department |
-| other@example.test | Officer of another council. Use it to try two-step sign-in with an authenticator app |
-| field.a@example.test | Field worker, Team A |
-| field.b@example.test | Field worker, Team B |
+| citizen@example.test | Citizen |
+| neighbour@example.test | Another citizen |
+| officer@example.test | Officer, Colombo |
+| roads.officer@example.test | Officer, Colombo, roads department only |
+| field.waste@example.test | Field worker, Colombo, waste |
+| field.roads@example.test | Field worker, Colombo, roads |
+| manager@example.test | Manager, Colombo |
+| admin@example.test | Administrator |
+| kandy@example.test | Officer, Kandy. Use it to try two-step sign-in with an authenticator app |
 
-The password for all of them is `local-only`. They exist only on your computer. Your practice reports survive updates: restart `npm run dev` after getting a new version. Local data is kept in `.local-db`; stop the app and delete that folder to start fresh.
+They exist only on your computer. Local data is kept in `.local-data`; stop the app and delete that folder to start fresh. No email is sent: a password reset link is printed in the terminal instead.
 
 ## Check it
 
-`npm run check` runs everything together: types, database rules, build, download size and full browser journeys (uses Microsoft Edge).
+`npm run check` runs types, build, database rules, browser journeys (uses Microsoft Edge) and download size together.
 
 ## Where things are
 
 | Place | What |
 |---|---|
-| `supabase/migrations/` | All rules: who can do what, and in which order. Run in number order |
-| `supabase/schedule.sql` | Hourly check for late and unanswered jobs, and nightly erasing of old details |
-| `supabase/pilot.sql` | Trial area, categories, deadlines, teams |
-| `src/resident`, `src/staff` | The pages |
+| `src/public/` | Landing page, complaint form, tracking and citizen accounts |
+| `src/staff/` | Dashboard, complaint list, staff and settings |
 | `src/i18n.ts` | Sinhala, Tamil and English wording |
+| `supabase/migrations/` | Tables and all rules: who can do what, and in which order |
+| `supabase/places.sql` | Districts, councils, departments, categories and deadlines |
+| `supabase/schedule.sql` | Hourly check for late work, nightly erasing of old details |
 | `dev/` | Local stand-in for Supabase. Never used online |
-| `demo/index.html` | Sales demo with invented data |
-| `docs/PROJECT_PLAN.md` | Business and product plan |
-| `docs/DEPLOY.md` | Putting it online for free, backups and restoring |
-| `docs/pilot/` | Pilot agreement draft, staff guide and run book |
+| `tests/`, `e2e/` | Database and server tests, browser journeys |
+| `docs/DEPLOY.md` | Putting it online, backups and restoring |
+
+Built with TypeScript, React, Leaflet with OpenStreetMap, and Postgres on Supabase.
 
 ## Tools
 
@@ -51,4 +76,10 @@ The password for all of them is `local-only`. They exist only on your computer. 
 | `npm run setup-sql` | Joins the database files into one to paste into Supabase |
 | `npm run backup` | Saves an encrypted copy of the live database into `backups/` |
 | `npm run restore -- backups/FILE` | Puts a copy into a new, empty database |
-| `npm run poster -- https://your-site 6.87470,79.86060 "Place"` | Makes a printable QR poster in `posters/`. The position and name are optional |
+| `npm run poster -- https://your-site 6.93440,79.84280 "Place"` | Makes a printable QR poster in `posters/`. The position and name are optional |
+
+## Not finished
+
+- The Sinhala and Tamil wording needs checking by native speakers
+- Deadlines and the map centre of each council are estimates, not official figures
+- It has never run on a live Supabase or Cloudflare account

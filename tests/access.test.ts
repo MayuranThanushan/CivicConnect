@@ -7,7 +7,7 @@ let issue: Awaited<ReturnType<typeof send>>;
 let photo: string;
 const officer = { userId: USERS.officer };
 const staffCalls = (): [string, Record<string, unknown>][] => [
-  ["get_issue", { p_id: issue.id }], ["staff_photo", { p_photo: photo }], ["assign_issue", { p_id: issue.id, p_team: 1 }],
+  ["get_issue", { p_id: issue.id }], ["staff_photo", { p_photo: photo }], ["assign_issue", { p_id: issue.id, p_department: "waste" }],
   ["start_issue", { p_id: issue.id }], ["block_issue", { p_id: issue.id, p_reason: "vehicle" }],
   ["submit_fix", { p_id: issue.id, p_photo: JPEG, p_reason: null }], ["reject_issue", { p_id: issue.id, p_reason: "not_found" }]];
 
@@ -18,19 +18,19 @@ beforeAll(async () => {
 }, 30_000);
 
 test("another council cannot see or change anything", async () => {
-  for (const [name, args] of staffCalls()) await expect(db.call(name, args, { userId: USERS.other }), name).rejects.toThrow("not_found");
-  expect(await db.call("list_issues", { p_view: "open" }, { userId: USERS.other })).toEqual([]);
+  for (const [name, args] of staffCalls()) await expect(db.call(name, args, { userId: USERS.kandy }), name).rejects.toThrow("not_found");
+  expect((await db.call("list_issues", { p_view: "new" }, { userId: USERS.kandy })).rows).toEqual([]);
 });
 
 test("a signed-in person who is not staff is refused", async () => {
   for (const [name, args] of [...staffCalls(), ["my_profile", {}], ["list_issues", { p_view: "open" }]] as const)
-    await expect(db.call(name, args, { userId: USERS.stranger }), name).rejects.toThrow("not_allowed");
+    await expect(db.call(name, args, { userId: USERS.citizen }), name).rejects.toThrow("not_allowed");
 });
 
 test("signed-out visitors can run only the resident functions", async () => {
   const { rows } = await db.pg.query<{ proname: string }>(
     "select proname from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute') order by 1");
-  expect(rows.map((r) => r.proname)).toEqual(["answer_fix", "create_report", "get_council", "join_report", "nearby_issues", "rate_fix", "report_photo", "track_report"]);
+  expect(rows.map((r) => r.proname)).toEqual(["answer_fix", "check_ref", "create_report", "get_places", "join_report", "nearby_issues", "public_stats", "rate_fix", "report_photo", "send_message", "track_report"]);
 });
 
 test("no web role can reach the tables or internal functions", async () => {
@@ -41,24 +41,25 @@ test("no web role can reach the tables or internal functions", async () => {
   expect(rows).toEqual([]);
 });
 
-test("field staff see and change only their own team's jobs, and cannot assign", async () => {
+test("field staff see and change only their own department's jobs, and cannot assign", async () => {
   const mine = await send(db);
-  await db.call("assign_issue", { p_id: mine.id, p_team: 1 }, officer);
-  const a = { userId: USERS.fieldA }, b = { userId: USERS.fieldB };
-  expect((await db.call("list_issues", { p_view: "open" }, a)).map((i: any) => i.ref)).toEqual([mine.ref]);
-  expect(await db.call("list_issues", { p_view: "open" }, b)).toEqual([]);
+  await db.call("assign_issue", { p_id: mine.id, p_department: "waste" }, officer);
+  const a = { userId: USERS.waste }, b = { userId: USERS.roads };
+  expect((await db.call("list_issues", { p_view: "open" }, a)).rows.map((i: any) => i.ref)).toEqual([mine.ref]);
+  expect((await db.call("list_issues", { p_view: "open" }, b)).rows).toEqual([]);
   await expect(db.call("start_issue", { p_id: mine.id }, b)).rejects.toThrow("not_found");
-  await expect(db.call("assign_issue", { p_id: mine.id, p_team: 1 }, a)).rejects.toThrow("not_allowed");
+  await expect(db.call("assign_issue", { p_id: mine.id, p_department: "waste" }, a)).rejects.toThrow("not_allowed");
   await expect(db.call("reject_issue", { p_id: mine.id, p_reason: "not_found" }, a)).rejects.toThrow("not_allowed");
 });
 
-test("a job cannot be given to another council's team", async () => {
-  await expect(db.call("assign_issue", { p_id: issue.id, p_team: 99 }, officer)).rejects.toThrow("bad_input");
+test("a job cannot be given to an unknown department, or to someone outside it", async () => {
+  await expect(db.call("assign_issue", { p_id: issue.id, p_department: "magic" }, officer)).rejects.toThrow("bad_input");
+  for (const p_person of [USERS.roads, USERS.kandy, USERS.officer]) await expect(db.call("assign_issue", { p_id: issue.id, p_department: "waste", p_person }, officer)).rejects.toThrow("bad_input");
 });
 
 test("a deactivated staff member loses access", async () => {
-  await db.pg.exec(`update app.staff set active = false where user_id = '${USERS.fieldB}'`);
-  await expect(db.call("my_profile", {}, { userId: USERS.fieldB })).rejects.toThrow("not_allowed");
+  await db.pg.exec(`update app.staff set active = false where user_id = '${USERS.roads}'`);
+  await expect(db.call("my_profile", {}, { userId: USERS.roads })).rejects.toThrow("not_allowed");
 });
 
 test("a private link opens only its own report", async () => {

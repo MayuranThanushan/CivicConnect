@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { codeOf, type ErrorCode, type Photo } from "./api.ts";
+import { codeOf, type ErrorCode, type Photo, type Priority } from "./api.ts";
+import type { Words } from "./i18n.ts";
 import { photoUrl } from "./photo.ts";
 
 /** Loads data, and ignores answers that arrive after the page has moved on. */
@@ -21,6 +22,8 @@ export function Title({ children }: { children: ReactNode }) {
   useEffect(() => { ref.current?.focus(); }, []);
   return <h1 ref={ref} tabIndex={-1}>{children}</h1>;
 }
+
+export const PriorityTag = ({ p, w }: { p: Priority; w: Words }) => <span className={`tag pr ${p}`}>{w[`pr_${p}`]}</span>;
 
 export function PhotoPair({ photos, load, words }: { photos: Photo[] | null; load: (id: string) => Promise<string>; words: { before: string; after: string; wait: string; none: string } }) {
   const before = photos?.find((p) => p.kind === "before"), after = photos?.filter((p) => p.kind === "after").at(-1);

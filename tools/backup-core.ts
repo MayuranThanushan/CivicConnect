@@ -4,7 +4,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 
 export type Query = (sql: string, params?: unknown[]) => Promise<Record<string, any>[]>;
 // Parents before children, so everything can be put back in this order.
-const TABLES = ["settings", "councils", "holidays", "categories", "teams", "staff", "issues", "reports", "photos", "events"];
+const TABLES = ["settings", "holidays", "districts", "councils", "departments", "categories", "citizens", "staff", "issues", "reports", "photos", "messages", "events"];
 const MAGIC = Buffer.from("CIVIC1");
 
 export async function dump(query: Query): Promise<string[]> {
@@ -39,7 +39,7 @@ export async function load(query: Query, lines: string[]) {
       if (!TABLES.includes(table)) throw new Error("The backup file is damaged.");
       await query(`insert into app.${table} overriding system value select * from json_populate_record(null::app.${table}, $1::json)`, [line.slice(table.length + 1)]);
     }
-    await query("select setval(pg_get_serial_sequence('app.events', 'id'), coalesce((select max(id) from app.events), 1))");
+    for (const t of ["events", "messages"]) await query(`select setval(pg_get_serial_sequence('app.${t}', 'id'), coalesce((select max(id) from app.${t}), 1))`);
     await query("commit");
   } catch (e) { await query("rollback"); throw e; }
 }

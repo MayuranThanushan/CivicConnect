@@ -3,19 +3,19 @@ import { createLocalDb, USERS, type LocalDb } from "../dev/local-db.ts";
 import { JPEG, newToken, report, send } from "./helpers.ts";
 
 let db: LocalDb;
-const officer = { userId: USERS.officer }, field = { userId: USERS.fieldA };
+const officer = { userId: USERS.officer }, field = { userId: USERS.waste };
 beforeAll(async () => { db = await createLocalDb(); }, 30_000);
 
 test("a report goes from phone to confirmed fix, through one reopening", async () => {
   const { token, id, ref } = await send(db);
-  expect(ref).toMatch(/^WEL-\d+$/);
-  await db.call("assign_issue", { p_id: id, p_team: 1 }, officer);
+  expect(ref).toMatch(/^CMB-\d+$/);
+  await db.call("assign_issue", { p_id: id, p_department: "waste" }, officer);
   await db.call("start_issue", { p_id: id }, field);
-  await db.call("block_issue", { p_id: id, p_reason: "disposal_closed" }, field);
+  await db.call("block_issue", { p_id: id, p_reason: "weather" }, field);
   await db.call("submit_fix", { p_id: id, p_photo: JPEG, p_reason: null }, field);
   await db.call("answer_fix", { p_token: token, p_fixed: false });
   expect((await db.call("track_report", { p_token: token })).status).toBe("reopened");
-  await db.call("assign_issue", { p_id: id, p_team: 1 }, officer);
+  await db.call("assign_issue", { p_id: id, p_department: "waste" }, officer);
   await db.call("start_issue", { p_id: id }, field);
   await db.call("submit_fix", { p_id: id, p_photo: JPEG, p_reason: null }, field);
   await db.call("answer_fix", { p_token: token, p_fixed: true });
@@ -41,7 +41,7 @@ test("two people acting on one job: the second is told it changed", async () => 
   const { id } = await send(db);
   const both = await Promise.allSettled([
     db.call("reject_issue", { p_id: id, p_reason: "not_found" }, officer),
-    db.call("assign_issue", { p_id: id, p_team: 2 }, officer)]);
+    db.call("assign_issue", { p_id: id, p_department: "roads" }, officer)]);
   expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
 });
 
@@ -55,7 +55,7 @@ test("sending again after a lost connection does not make a second report", asyn
 
 test("a fix needs a photo or an accepted reason", async () => {
   const { id } = await send(db);
-  await db.call("assign_issue", { p_id: id, p_team: 1 }, officer);
+  await db.call("assign_issue", { p_id: id, p_department: "waste" }, officer);
   await db.call("start_issue", { p_id: id }, field);
   await expect(db.call("submit_fix", { p_id: id, p_photo: null, p_reason: null }, field)).rejects.toThrow("bad_input");
   await expect(db.call("submit_fix", { p_id: id, p_photo: null, p_reason: "lazy" }, field)).rejects.toThrow("bad_input");
@@ -63,12 +63,14 @@ test("a fix needs a photo or an accepted reason", async () => {
 });
 
 test.each([
-  ["outside the trial area", { p_lat: 7.29 }, "outside_area"],
-  ["unknown category", { p_category: "potholes" }, "bad_input"],
-  ["very long description", { p_description: "x".repeat(501) }, "bad_input"],
+  ["far from the chosen council", { p_lat: 7.29 }, "outside_area"],
+  ["unknown category", { p_category: "magic" }, "bad_input"],
+  ["very long description", { p_description: "x".repeat(1001) }, "bad_input"],
   ["empty place", { p_place: "  " }, "bad_input"],
   ["weak token", { p_token: "123" }, "bad_input"],
-  ["missing photo", { p_photo: null }, "bad_photo"],
+  ["'something else' without words", { p_category: "other" }, "bad_input"],
+  ["unknown council", { p_council: "atlantis" }, "bad_input"],
+  ["outside Sri Lanka", { p_council: "jaf", p_lat: 9.95, p_lng: 80.0 }, "outside_area"],
   ["not a photo", { p_photo: Buffer.from("<script>").toString("base64") }, "bad_photo"],
   ["not base64", { p_photo: "%%%" }, "bad_photo"],
   ["oversized photo", { p_photo: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(400_001)]).toString("base64") }, "bad_photo"],
@@ -84,9 +86,9 @@ test("one address can send ten reports an hour", async () => {
 
 test("deadlines skip weekends and holidays", async () => {
   const due = async () => (await db.pg.query<{ d: string }>(
-    `select to_char(app.add_working_days('colombo', '2027-01-08 18:00+05:30', 3) at time zone 'Asia/Colombo', 'Dy YYYY-MM-DD') d`)).rows[0]!.d;
+    `select to_char(app.add_working_days('2027-01-08 18:00+05:30', 3) at time zone 'Asia/Colombo', 'Dy YYYY-MM-DD') d`)).rows[0]!.d;
   expect(await due()).toBe("Wed 2027-01-13");
-  await db.pg.exec("insert into app.holidays values ('colombo', '2027-01-12')");
+  await db.pg.exec("insert into app.holidays values ('2027-01-12')");
   expect(await due()).toBe("Thu 2027-01-14");
   await db.pg.exec("delete from app.holidays");
 });

@@ -10,7 +10,7 @@ test("a backup restores everything into an empty database, and work carries on",
   const [from, to] = await Promise.all([createLocalDb(), createLocalDb()]);
   const officer = { userId: USERS.officer };
   const made = await send(from, { p_place: "වැල්ලවත්ත \"දුම්රිය\"\n1", p_description: "line one\nline two" });
-  await from.call("assign_issue", { p_id: made.id, p_team: 1 }, officer);
+  await from.call("assign_issue", { p_id: made.id, p_department: "waste" }, officer);
   await from.pg.query("update app.reports set ip_hash = 'secret-address'");
   const lines = await dump(on(from)), file = seal(lines, PASSWORD);
   expect(lines.join()).not.toContain("secret-address");
@@ -29,7 +29,7 @@ test("a backup restores everything into an empty database, and work carries on",
   await to.pg.query("update app.staff set user_id = $1 where name = 'Local Officer'", [renewed]);
   const log = (await to.call("get_issue", { p_id: made.id }, { userId: renewed })).events;
   expect(log.find((e: { kind: string }) => e.kind === "assigned").actor).toBe("Local Officer");
-  await expect(to.pg.query("update app.events set actor = $1", [USERS.fieldA])).rejects.toThrow("cannot be changed");
+  await expect(to.pg.query("update app.events set actor = $1", [USERS.waste])).rejects.toThrow("cannot be changed");
 
   await expect(load(on(to), open(file, PASSWORD))).rejects.toThrow("already holds reports");
   expect((await to.call("track_report", { p_token: made.token })).status).toBe("in_progress");

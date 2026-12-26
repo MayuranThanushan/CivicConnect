@@ -1,27 +1,46 @@
-export type Category = "not_collected" | "overflowing" | "dumped";
+export const CATEGORIES = ["garbage_missed", "garbage_dumped", "road_damage", "street_light", "drain_blocked", "road_flooded", "footpath", "tree_danger", "mosquito", "public_toilet", "animals", "park_damage", "building", "other"] as const;
+export const DEPARTMENTS = ["waste", "roads", "lights", "health", "parks", "planning", "general"] as const;
+export const PRIORITIES = ["urgent", "high", "normal", "low"] as const;
+export type Category = (typeof CATEGORIES)[number];
+export type Department = (typeof DEPARTMENTS)[number];
+export type Priority = (typeof PRIORITIES)[number];
 export type Status = "submitted" | "assigned" | "in_progress" | "fix_submitted" | "closed" | "unconfirmed" | "reopened" | "rejected";
-export type EventKind = "submitted" | "assigned" | "started" | "blocked" | "fix_submitted" | "confirmed" | "reopened" | "rejected" | "overdue" | "joined" | "others_confirmed" | "auto_closed" | "auto_confirmed" | "photo_removed";
+export type EventKind = "submitted" | "assigned" | "started" | "blocked" | "fix_submitted" | "confirmed" | "reopened" | "rejected" | "overdue" | "joined" | "others_confirmed" | "auto_closed" | "auto_confirmed" | "photo_removed" | "priority" | "transferred";
+export type Role = "field" | "officer" | "manager" | "admin";
 export type Photo = { id: string; kind: "before" | "after" };
 export type LogEntry = { kind: EventKind; note: string | null; at: string; actor?: string | null };
-export type Council = { id: string; name: string; south: number; west: number; north: number; east: number; categories: Category[] };
-export type Report = { ref: string; category: Category; place: string; description: string; status: Status; due_at: string; created_at: string; events: LogEntry[]; photos: Photo[]; people: number; first: boolean; answered: boolean; rating: number | null };
+type Named = { id: string; name: string; name_si: string | null; name_ta: string | null; lat: number; lng: number };
+export type District = Named;
+export type Council = Named & { district: string; kind: "municipal" | "urban" | "pradeshiya" | "desk"; radius_km: number };
+export type CategoryInfo = { code: Category; department: Department; fix_days: number; priority: Priority };
+export type Places = { districts: District[]; councils: Council[]; categories: CategoryInfo[] };
+export type Account = { name: string; phone: string | null; email: string; staff: Role | null };
+type Basics = { ref: string; category: Category; council: string; status: Status; priority: Priority; created_at: string; due_at: string };
+export type Progress = Basics & { updated_at: string };
+export type MyReport = Basics & { overdue: boolean; place: string; reply: boolean };
+export type Message = { body: string; at: string; staff: boolean; internal?: boolean; name?: string | null };
+export type Report = Basics & { department: Department; place: string; description: string; events: LogEntry[]; photos: Photo[]; messages: Message[]; people: number; first: boolean; answered: boolean; rating: number | null; in_account: boolean };
 export type Nearby = { id: string; category: Category; created_at: string; people: number; metres: number };
-export type Job = { id: string; ref: string; category: Category; place: string; status: Status; lat: number; lng: number; due_at: string; created_at: string; team: string | null; overdue: boolean; people: number };
-export type JobDetail = Job & Pick<Report, "description" | "events" | "photos"> & { team_id: number | null; reopened_count: number };
+export type View = "new" | "open" | "waiting" | "closed";
+export type Job = Basics & { id: string; department: Department; place: string; people: number; overdue: boolean; assignee: string | null; unanswered: boolean };
+export type JobList = { counts: Record<View, number>; rows: Job[] };
+export type JobDetail = Omit<Job, "unanswered"> & Pick<Report, "description" | "events" | "photos" | "messages"> & { lat: number; lng: number; assignee_id: string | null; reopened_count: number;
+  contact: { name: string | null; phone: string | null } | null; crew: { id: string; name: string; department: Department }[] };
+type Tally<T = string> = { id: T; received: number; open: number; overdue: number; fixed: number };
 export type Dashboard = {
-  days: number; decided: number; on_time: number; open: number; overdue: number; waiting: number; confirmed: number; unconfirmed: number; reopened: number; rated: number; happy: number;
-  teams: { name: string; open: number; overdue: number; confirmed: number; unconfirmed: number }[];
-  attention: { id: string; ref: string; category: Category; place: string; due_at: string; late_step: number; reopened_count: number; people: number; team: string | null; reason: string | null }[];
-  recent: { id: string; ref: string; category: Category; place: string; created_at: string; fixed_at: string; photos: Photo[] }[];
+  days: number; decided: number; on_time: number; received: number; open: number; overdue: number; waiting: number; confirmed: number; unconfirmed: number; reopened: number; rated: number; happy: number;
+  priorities: Record<Priority, number>; departments: Tally<Department>[]; councils: Tally[]; categories: { id: Category; received: number }[];
+  attention: (Pick<Job, "id" | "ref" | "category" | "council" | "department" | "priority" | "place" | "due_at"> & { late_step: number; reopened_count: number; reason: string | null })[];
 };
-export type ExportRow = Record<"ref" | "category" | "status" | "team" | "taken_by" | "created_at" | "due_at" | "assigned_at" | "fixed_at" | "closed_at" | "reopened_count" | "people" | "rating", string | number | null>;
-export type Profile = { name: string; role: "field" | "officer" | "manager"; council: string; teams: { id: number; name: string }[] };
+export const EXPORT_COLUMNS = ["ref", "council", "department", "category", "priority", "status", "taken_by", "created_at", "due_at", "assigned_at", "fixed_at", "closed_at", "reopened_count", "people", "rating"] as const;
+export type ExportRow = Record<(typeof EXPORT_COLUMNS)[number], string | number | null>;
+export type Profile = { id: string; name: string; role: Role; council: string | null; department: Department | null };
+export type StaffRow = { id: string; name: string; email: string | null; role: Role; council: string | null; department: Department | null; active: boolean; me: boolean };
 
-export const COUNCIL = "colombo";
 const BASE: string = import.meta.env.VITE_SUPABASE_URL ?? "";
 const KEY: string = import.meta.env.VITE_SUPABASE_KEY ?? "";
-const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "not_found", "not_allowed", "changed", "two_step"] as const;
-export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "unknown";
+const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "not_found", "not_allowed", "changed", "two_step", "taken", "no_account"] as const;
+export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "weak" | "unknown";
 export class ApiError extends Error { constructor(public code: ErrorCode) { super(code); } }
 export const codeOf = (e: unknown): ErrorCode => (e instanceof ApiError ? e.code : "unknown");
 
@@ -29,11 +48,17 @@ type Session = { access: string; refresh: string; until: number };
 const STORE = "civicconnect.session";
 const session = (): Session | null => { try { return JSON.parse(localStorage.getItem(STORE) ?? "null"); } catch { return null; } };
 export const signedIn = () => session() !== null;
+const forget = () => { localStorage.removeItem(STORE); dispatchEvent(new Event("civicconnect.session")); };
+/** Runs the callback whenever someone signs in or out, also in another tab. */
+export function onSession(f: () => void) {
+  addEventListener("civicconnect.session", f); addEventListener("storage", f);
+  return () => { removeEventListener("civicconnect.session", f); removeEventListener("storage", f); };
+}
 
 async function post(path: string, body: unknown, token?: string, method = "POST") {
   try {
     return await fetch(BASE + path, {
-      method, body: method === "POST" ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60_000),
+      method, body: method === "POST" || method === "PUT" ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60_000),
       headers: { "content-type": "application/json", apikey: KEY, ...(token ? { authorization: `Bearer ${token}` } : {}) },
     });
   } catch { throw new ApiError("offline"); }
@@ -42,18 +67,49 @@ async function post(path: string, body: unknown, token?: string, method = "POST"
 async function newSession(grant: string, body: unknown, failure: ErrorCode): Promise<Session> {
   const res = await post(`/auth/v1/token?grant_type=${grant}`, body);
   if (res.status >= 500 || res.status === 429) throw new ApiError("unknown");
-  if (!res.ok) { localStorage.removeItem(STORE); throw new ApiError(failure); }
+  if (!res.ok) { forget(); throw new ApiError(failure); }
   return keep(await res.json());
 }
-function keep(d: { access_token: string; refresh_token: string; expires_in: number }): Session {
+type Tokens = { access_token: string; refresh_token: string; expires_in: number };
+function keep(d: Tokens): Session {
   const s = { access: d.access_token, refresh: d.refresh_token, until: Date.now() + d.expires_in * 1000 };
   localStorage.setItem(STORE, JSON.stringify(s));
+  dispatchEvent(new Event("civicconnect.session"));
   return s;
 }
 export const signIn = (email: string, password: string) => newSession("password", { email, password }, "bad_login");
+const refused = async (res: Response) => {
+  const why = await res.json().then((b) => b.error_code, () => "");
+  return new ApiError(why === "user_already_exists" ? "taken" : why === "weak_password" || why === "same_password" ? "weak" : why === "insufficient_aal" ? "two_step" : res.status === 429 ? "too_many" : "unknown");
+};
+const here = () => encodeURIComponent(location.origin + location.pathname);
+/** Returns true when the person is signed in at once, false when they must first open the link in their email. */
+export async function signUp(email: string, password: string, name: string) {
+  const res = await post(`/auth/v1/signup?redirect_to=${here()}`, { email, password, data: { name } });
+  if (!res.ok) throw await refused(res);
+  const d = await res.json();
+  if (d.access_token) keep(d);
+  return Boolean(d.access_token);
+}
+export async function sendResetLink(email: string) {
+  const res = await post(`/auth/v1/recover?redirect_to=${here()}`, { email });
+  if (!res.ok) throw await refused(res);
+}
+export async function setPassword(password: string) {
+  const res = await post("/auth/v1/user", { password }, await staffToken(), "PUT");
+  if (!res.ok) throw await refused(res);
+}
+/** Links in emails come back with the sign-in after the "#". Returns the page to open, if this is one. */
+export function arriveFromEmail(hash: string): string | null {
+  const q = new URLSearchParams(hash.slice(1)), access_token = q.get("access_token"), refresh_token = q.get("refresh_token");
+  if (q.has("error_code") || q.has("error")) return "#/login";
+  if (!access_token || !refresh_token) return null;
+  keep({ access_token, refresh_token, expires_in: Number(q.get("expires_in")) || 60 });
+  return q.get("type") === "recovery" ? "#/new-password" : "#/account";
+}
 export async function signOut() {
   const s = session();
-  localStorage.removeItem(STORE);
+  forget();
   if (s) await post("/auth/v1/logout", {}, s.access).catch(() => {});
 }
 
@@ -70,7 +126,7 @@ async function staffToken() {
 /** Two-step sign-in with a free authenticator app. */
 async function auth<T>(method: string, path: string, body: object = {}): Promise<T> {
   const res = await post(`/auth/v1${path}`, body, await staffToken(), method);
-  if (res.status === 401) { localStorage.removeItem(STORE); throw new ApiError("signed_out"); }
+  if (res.status === 401) { forget(); throw new ApiError("signed_out"); }
   if (!res.ok) throw new ApiError(path.endsWith("/verify") && res.status < 500 && res.status !== 429 ? "bad_code" : "unknown");
   return res.json();
 }
@@ -92,10 +148,15 @@ export async function enterCode(id: string, code: string) {
 async function call<T>(name: string, args: object, token?: string): Promise<T> {
   const res = await post(`/rest/v1/rpc/${name}`, args, token);
   if (res.ok) { const text = await res.text(); return (text ? JSON.parse(text) : null) as T; }
-  if (res.status === 401 && token) { localStorage.removeItem(STORE); throw new ApiError("signed_out"); }
+  if (res.status === 401 && token) { forget(); throw new ApiError("signed_out"); }
   const message = await res.json().then((b) => b.message, () => "");
   throw new ApiError(KNOWN.find((k) => k === message) ?? "unknown");
 }
-/** Resident calls carry no identity, even on a phone where staff are signed in. */
-export const rpc = <T>(name: string, args: object = {}) => call<T>(name, args);
+/** For everyone. Carries the account when someone is signed in, and still works when the sign-in has run out. */
+export async function rpc<T>(name: string, args: object = {}) {
+  let token: string | undefined;
+  if (signedIn()) try { token = await staffToken(); } catch (e) { if (codeOf(e) !== "signed_out") throw e; }
+  return call<T>(name, args, token);
+}
+/** For pages that need someone to be signed in. */
 export const staffRpc = async <T>(name: string, args: object = {}) => call<T>(name, args, await staffToken());

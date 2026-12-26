@@ -3,19 +3,23 @@ import { readFileSync } from "node:fs";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
+import QRCode from "qrcode";
+import { newSecret, totp } from "./totp.ts";
 import { createLocalDb, UnknownFunction, type LocalDb } from "./local-db.ts";
 
 const sign = (text: string) => createHmac("sha256", "local-development-only").update(text).digest("base64url");
-const issue = (sub: string, use: "access" | "refresh", seconds: number) => {
-  const text = Buffer.from(JSON.stringify({ sub, use, exp: Date.now() + seconds * 1000 })).toString("base64url");
+type Level = "aal1" | "aal2";
+const issue = (sub: string, aal: Level, use: "access" | "refresh", seconds: number) => {
+  const text = Buffer.from(JSON.stringify({ sub, aal, use, exp: Date.now() + seconds * 1000 })).toString("base64url");
   return `${text}.${sign(text)}`;
 };
-function verify(token: string, use: string): string | null {
+const tokens = (sub: string, aal: Level) => ({ access_token: issue(sub, aal, "access", 3600), refresh_token: issue(sub, aal, "refresh", 604800), expires_in: 3600 });
+function verify(token: string, use: string): { sub: string; aal: Level } | null {
   const [text = "", mac = ""] = token.split(".");
   const good = Buffer.from(sign(text)), given = Buffer.from(mac);
   if (good.length !== given.length || !timingSafeEqual(good, given)) return null;
   const claims = JSON.parse(Buffer.from(text, "base64url").toString());
-  return claims.use === use && claims.exp > Date.now() ? claims.sub : null;
+  return claims.use === use && claims.exp > Date.now() ? claims : null;
 }
 async function readJson(req: IncomingMessage) {
   const parts: Buffer[] = [];
@@ -32,23 +36,45 @@ export function localBackend(ready: Promise<LocalDb>) {
       res.end(body === undefined ? undefined : JSON.stringify(body));
     };
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/([^/]+)$/)?.[1];
-    if (req.method !== "POST" || (!rpc && !url.pathname.startsWith("/auth/v1/"))) return next();
+    if (!rpc && !url.pathname.startsWith("/auth/v1/")) return next();
     try {
       const db = await ready, body = await readJson(req);
+      const token = req.headers.authorization?.replace(/^Bearer /, "");
+      const who = token ? verify(token, "access") : undefined;
       if (rpc) {
-        const token = req.headers.authorization?.replace(/^Bearer /, "");
-        const userId = token ? verify(token, "access") : undefined;
-        if (userId === null) return send(401, { code: "PGRST301", message: "JWT invalid" });
-        const result = await db.call(rpc, body, { userId });
+        if (who === null) return send(401, { code: "PGRST301", message: "JWT invalid" });
+        const result = await db.call(rpc, body, { userId: who?.sub, aal: who?.aal });
         return send(200, result ?? null);
       }
       if (url.pathname === "/auth/v1/logout") { res.writeHead(204); return res.end(); }
-      if (url.pathname !== "/auth/v1/token") return send(404, {});
-      let userId: string | null | undefined;
-      if (url.searchParams.get("grant_type") === "refresh_token") userId = verify(String(body.refresh_token), "refresh");
-      else userId = (await db.pg.query<{ id: string }>("select id from auth.users where email = $1 and password = $2", [body.email, body.password])).rows[0]?.id;
+      if (url.pathname !== "/auth/v1/token") {
+        if (!who) return send(401, {});
+        // Two-step sign-in. The person's id doubles as the id of their one authenticator.
+        type Row = { totp_secret: string | null; totp_ready: boolean };
+        const row = (await db.pg.query<Row>("select totp_secret, totp_ready from auth.users where id = $1", [who.sub])).rows[0]!;
+        const step = `${req.method} ${url.pathname.replace("/auth/v1", "").replace(who.sub, ":id")}`;
+        if (step === "GET /user") return send(200, { id: who.sub, factors: row.totp_secret ? [{ id: who.sub, factor_type: "totp", status: row.totp_ready ? "verified" : "unverified" }] : [] });
+        if (step === "DELETE /factors/:id" && !row.totp_ready) { await db.pg.query("update auth.users set totp_secret = null where id = $1", [who.sub]); return send(200, {}); }
+        if (step === "POST /factors" && !row.totp_secret) {
+          const secret = newSecret(), uri = `otpauth://totp/CivicConnect?secret=${secret}&issuer=CivicConnect`;
+          await db.pg.query("update auth.users set totp_secret = $2 where id = $1", [who.sub, secret]);
+          return send(200, { id: who.sub, type: "totp", totp: { secret, uri, qr_code: await QRCode.toString(uri, { type: "svg" }) } });
+        }
+        if (step === "POST /factors/:id/challenge") return send(200, { id: "challenge" });
+        if (step === "POST /factors/:id/verify" && row.totp_secret) {
+          if (![-1, 0, 1].some((n) => totp(row.totp_secret!, n) === body.code)) return send(422, { error_code: "mfa_verification_failed" });
+          await db.pg.query("update auth.users set totp_ready = true where id = $1", [who.sub]);
+          return send(200, tokens(who.sub, "aal2"));
+        }
+        return send(404, {});
+      }
+      if (url.searchParams.get("grant_type") === "refresh_token") {
+        const old = verify(String(body.refresh_token), "refresh");
+        return old ? send(200, tokens(old.sub, old.aal)) : send(400, { error_code: "refresh_token_not_found" });
+      }
+      const userId = (await db.pg.query<{ id: string }>("select id from auth.users where email = $1 and password = $2", [body.email, body.password])).rows[0]?.id;
       if (!userId) return send(400, { error_code: "invalid_credentials" });
-      send(200, { access_token: issue(userId, "access", 3600), refresh_token: issue(userId, "refresh", 604800), expires_in: 3600 });
+      send(200, tokens(userId, "aal1"));
     } catch (e) {
       if (e instanceof UnknownFunction) return send(404, { code: "PGRST202", message: "Function not found" });
       if (e instanceof SyntaxError) return send(400, { code: "PGRST102", message: "Bad request" });

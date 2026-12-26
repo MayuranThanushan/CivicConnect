@@ -14,7 +14,9 @@ const post = async (path: string, body: unknown, token?: string) => {
 const signIn = (password: string) => post("/auth/v1/token?grant_type=password", { email: "officer@example.test", password });
 
 beforeAll(async () => {
-  const handle = localBackend(createLocalDb());
+  const db = createLocalDb();
+  await db;
+  const handle = localBackend(db);
   server = createServer((req, res) => void handle(req, res, () => { res.statusCode = 404; res.end(); }));
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

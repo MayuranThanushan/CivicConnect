@@ -1,16 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { codeOf, PRIORITIES, staffRpc, type ErrorCode, type JobDetail, type LogEntry, type Places, type Profile } from "../api.ts";
-import { Icon } from "../icons.tsx";
+import { Icon, Tile } from "../icons.tsx";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
-import { PhotoPair, PriorityTag, Title, useLoad } from "../ui.tsx";
-import { BLOCKED, Choice, council, CouncilChoice, date, departmentName, departmentOptions, status, w } from "./shared.tsx";
+import { agoIn, PhotoPair, PriorityTag, Skeleton, Title, useLoad } from "../ui.tsx";
+import { BLOCKED, Choice, council, CouncilChoice, date, departmentName, departmentOptions, LOG, REPLIES, status, w } from "./shared.tsx";
 
+const LiveMap = lazy(() => import("../public/LiveMap.tsx")), ago = agoIn("en");
 const NO_PHOTO = [["unsafe", "Not safe to take a photo"], ["dark", "Too dark"], ["no_camera", "No working camera"]];
 const REMOVE = [["person", "Shows a person"], ["plate", "Shows a number plate"], ["unsuitable", "Unsuitable"]];
 const REJECT = [["not_found", "Problem not found there"], ["not_council", "Not a council responsibility"], ["duplicate", "Already reported"], ["unsuitable", "Unsuitable complaint or photo"]];
-const LOG: Record<LogEntry["kind"], string> = { submitted: "Complaint received", assigned: "Assigned", started: "Work started", blocked: "Delayed", fix_submitted: "Submitted as fixed", confirmed: "Fix confirmed", reopened: "Reopened: not fixed", rejected: "Not accepted",
-  photo_removed: "Photo removed", overdue: "Late", joined: "Another citizen reported this", others_confirmed: "Another citizen says it is fixed", auto_closed: "Closed after 7 days without an answer", auto_confirmed: "Closed after 7 days, with a citizen's yes",
-  priority: "Priority changed", transferred: "Moved to another council" };
 const AUTOMATIC = ["overdue", "auto_closed", "auto_confirmed"];
 const EMPTY = { reason: "", blocked: "", noPhoto: "", gone: "", why: "", moveTo: "", department: "", person: "" };
 
@@ -19,9 +17,10 @@ export function Detail({ id, me, places, leave }: { id: string; me: Profile; pla
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<ErrorCode | null>(null);
   const [pick, setPick] = useState(EMPTY), [photo, setPhoto] = useState<string | null>(null), [text, setText] = useState(""), [internal, setInternal] = useState(me.role === "field");
   const set = (k: keyof typeof EMPTY) => (v: string) => setPick((p) => ({ ...p, [k]: v }));
+  const mark = useMemo(() => (j ? [{ id: j.id, lat: j.lat, lng: j.lng, colour: "#f07010", size: 10, title: j.place }] : []), [j?.id, j?.lat, j?.lng, j?.place]);
   useEffect(() => { if (error === "signed_out" || problem === "signed_out") leave(); }, [error, problem, leave]);
-  const back = <a className="back" href="#/staff/list">← {me.role === "field" ? "My jobs" : "All complaints"}</a>;
-  if (!j) return <>{back}{error ? <p className="err" role="alert">{["not_found", "unknown"].includes(error) ? "This complaint was not found, or it belongs to another department or council." : w[error]}</p> : <p>{w.wait}</p>}</>;
+  const back = <a className="back" href="#/staff/list"><Icon name="left" />{me.role === "field" ? "My jobs" : "All complaints"}</a>;
+  if (!j) return <>{back}{error ? <p className="err" role="alert">{["not_found", "unknown"].includes(error) ? "This complaint was not found, or it belongs to another department or council." : w[error]}</p> : <Skeleton label={w.wait} rows={4} />}</>;
 
   async function act(name: string, args: object, whole = false) {
     setBusy(true); setProblem(null);
@@ -42,23 +41,29 @@ export function Detail({ id, me, places, leave }: { id: string; me: Profile; pla
   const leads = me.role !== "field", active = ["submitted", "assigned", "in_progress", "reopened"].includes(j.status), giving = leads && ["submitted", "reopened", "assigned"].includes(j.status);
   const department = pick.department || j.department, crew = j.crew.filter((c) => c.department === department);
   const note = (e: LogEntry) => !e.note ? "" : e.kind === "assigned" ? departmentName(e.note as JobDetail["department"]) : e.kind === "transferred" ? council(places, e.note) : w[`${e.kind === "priority" ? "pr_" : "n_"}${e.note}` as keyof typeof w];
-  return <>{back}<Title>{w[j.category]}</Title><p>{status(j)} <PriorityTag p={j.priority} w={w} /> <span className="mute">{j.ref}</span></p>
+  const from = Date.parse(j.created_at), due = Date.parse(j.due_at), used = Math.min(100, Math.max(3, ((Date.now() - from) / Math.max(1, due - from)) * 100));
+  const log = <section className="card"><h2>Activity log</h2><ol className="time">{[...j.events].reverse().map((e, i) => <li key={i}><b>{LOG[e.kind]}</b>{e.note && <div>{note(e)}</div>}<div className="small mute">{date(e.at, true)} · {e.actor ?? (AUTOMATIC.includes(e.kind) ? "Automatic" : "Citizen")}</div></li>)}</ol></section>;
+  return <>{back}<div className="head"><Tile c={j.category} /><div><Title>{w[j.category]}</Title><span className="mute"><span className="nums">{j.ref}</span> · {j.place}</span></div><div className="push"><PriorityTag p={j.priority} w={w} /><span className="row">{status(j)}</span></div></div>
     {(problem || error) && <p className="err" role="alert">{problem === "changed" ? "Someone else updated this complaint. Here is the latest." : w[(problem ?? error)!]}</p>}
-    <div className="split"><div>
+    <div className={`split${active ? " act" : ""}`}><div>
+      {active && <section className={`card sla${j.overdue ? " is-late" : ""}`}><div className="row"><b className={j.overdue ? "bad" : ""}>{j.overdue ? "Was due" : "Due"} {ago(j.due_at)}</b><span className="mute small push">{date(j.due_at)}</span></div><span className="track"><span style={{ width: `${used}%` }} /></span></section>}
       <section className="card"><dl className="facts"><div><dt>Place</dt><dd>{j.place}</dd></div><div><dt>Council</dt><dd>{council(places, j.council)}</dd></div><div><dt>Department</dt><dd>{departmentName(j.department)}</dd></div><div><dt>Given to</dt><dd>{j.assignee ?? "Nobody yet"}</dd></div>
-        <div><dt>Filed</dt><dd>{date(j.created_at, true)}</dd></div>{active && <div><dt>Due</dt><dd>{date(j.due_at)}</dd></div>}<div><dt>People reporting</dt><dd>{j.people}</dd></div>{j.reopened_count > 0 && <div><dt>Reopened</dt><dd>{j.reopened_count}×</dd></div>}
+        <div><dt>Filed</dt><dd>{date(j.created_at, true)}</dd></div><div><dt>People reporting</dt><dd>{j.people}</dd></div>{j.reopened_count > 0 && <div><dt>Reopened</dt><dd>{j.reopened_count}×</dd></div>}
         {j.contact && <div><dt>Filed by</dt><dd>{j.contact.name || "Name not given"}{j.contact.phone && <><br /><a href={`tel:${j.contact.phone}`}>{j.contact.phone}</a></>}</dd></div>}</dl>
         {j.description && <p className="quote">{j.description}</p>}
-        <a className="btn alt" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${j.lat},${j.lng}`}><Icon name="pin" /> Get directions</a>
-        <PhotoPair photos={j.photos} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: active ? "Photo appears here when the work is done" : w.noPhoto }} /></section>
+        <PhotoPair photos={j.photos} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: active ? "Photo appears here when the work is done" : w.noPhoto, close: "Close" }} />
+        <div className="spot-map"><Suspense fallback={w.wait}><LiveMap marks={mark} label="Where it is" fit={j.id} /></Suspense></div>
+        <a className="btn alt after" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${j.lat},${j.lng}`}><Icon name="pin" />Get directions</a></section>
 
       <section className="card"><h2>Messages and notes</h2>
         {j.messages.length === 0 && <p className="mute">Nothing written yet.</p>}
         <ol className="chat">{j.messages.map((m, i) => <li key={i} className={m.internal ? "internal" : m.staff ? "mine" : ""}><p>{m.body}</p><span className="small mute">{m.internal && "Internal note · "}{m.staff ? m.name ?? "Staff" : "Citizen"} · {date(m.at, true)}</span></li>)}</ol>
         <form onSubmit={write}>
-          {leads && <div className="switch" role="group" aria-label="Who can read this"><button type="button" aria-pressed={!internal} onClick={() => setInternal(false)}>Reply to citizen</button><button type="button" aria-pressed={internal} onClick={() => setInternal(true)}>Internal note</button></div>}
+          {leads && <div className="seg" role="group" aria-label="Who can read this"><button type="button" aria-pressed={!internal} onClick={() => setInternal(false)}>Reply to citizen</button><button type="button" aria-pressed={internal} onClick={() => setInternal(true)}>Internal note</button></div>}
           <label htmlFor="msg">{internal ? "Note for staff only" : "The citizen will read this"}</label><textarea id="msg" rows={3} maxLength={1000} required value={text} onChange={(e) => setText(e.target.value)} />
-          <button className="alt after" disabled={busy}>{internal ? "Save note" : "Send reply"}</button></form></section>
+          {!internal && <select className="after" aria-label="Use a ready reply" value="" onChange={(e) => setText(e.target.value)}><option value="">Use a ready reply…</option>{REPLIES.map(([lang, list]) => <optgroup key={lang} label={lang}>{list.map((x) => <option key={x} value={x}>{x}</option>)}</optgroup>)}</select>}
+          <button className="after" disabled={busy}>{internal ? "Save note" : "Send reply"}</button></form></section>
+      {active && log}
     </div><div>
       {giving && <section className="card"><h2>{j.status === "assigned" ? "Give to someone else" : "Accept and assign"}</h2><Choice id="department" label="Department" options={departmentOptions} value={department} set={(v) => setPick((p) => ({ ...p, department: v, person: "" }))} />
         <Choice id="person" label="Field worker" options={crew.map((c) => [c.id, c.name])} value={pick.person} set={set("person")} all="Anyone in the department" />
@@ -80,6 +85,6 @@ export function Detail({ id, me, places, leave }: { id: string; me: Profile; pla
         <Choice id="gone" label="Which photo?" options={j.photos.map((p, n) => [p.id, `${n + 1}. ${p.kind === "before" ? "Before" : "After"}`])} value={pick.gone} set={set("gone")} />
         <Choice id="why" label="Why?" options={REMOVE} value={pick.why} set={set("why")} />
         <button className="danger" disabled={busy || !pick.gone || !pick.why} onClick={() => { if (confirm("Delete this photo for good?")) void act("remove_photo", { p_photo: pick.gone, p_reason: pick.why }, true); }}>Delete the photo</button></details>}
-      <section className="card"><h2>Activity log</h2><ol className="time">{[...j.events].reverse().map((e, i) => <li key={i}><b>{LOG[e.kind]}</b>{e.note && <div>{note(e)}</div>}<div className="small mute">{date(e.at, true)} · {e.actor ?? (AUTOMATIC.includes(e.kind) ? "Automatic" : "Citizen")}</div></li>)}</ol></section>
+      {!active && log}
     </div></div></>;
 }

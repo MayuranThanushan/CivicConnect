@@ -19,19 +19,23 @@ export const PHOTO = { name: "bin.png", mimeType: "image/png", buffer: png };
 /** Map pictures come from the internet; tests do not need them. */
 export const noTiles = (page: Page) => page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
 
-/** Fills the whole form for Colombo. Each caller gives its own spot on the map, so reports do not look like the same problem. */
+export const next = (page: Page) => page.getByRole("button", { name: "Continue" }).click();
+/** Fills the first three steps for Colombo. Each caller gives its own spot on the map, so reports do not look like the same problem. */
 export async function fillReport(page: Page, place: string, spot = { x: 150, y: 120 }, category = "Garbage not collected") {
   await noTiles(page);
   await page.goto("/#/report");
   await page.getByText(category, { exact: true }).click();
+  await next(page);
   await page.locator("#district").selectOption("colombo");
   await page.locator("#council").selectOption("cmb");
   await page.locator(".leaflet-container").click({ position: spot });
   await page.getByLabel("Street or landmark").fill(place);
+  await next(page);
   await page.locator("#photo").setInputFiles(PHOTO);
   await expect(page.getByAltText("Your photo")).toBeVisible();
 }
 export const sendIt = async (page: Page) => {
+  await next(page);
   await page.getByRole("button", { name: "Send complaint" }).click();
   return (await page.getByText(/^CMB-\d+$/).textContent())!;
 };

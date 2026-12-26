@@ -51,6 +51,8 @@ async function prepare(pg: PGlite, sample: boolean) {
   let todo = started ? "" : `${PLATFORM} create table auth.applied (file text primary key);`;
   for (const file of MIGRATIONS.filter((f) => !done.includes(f))) todo += `${sql(`migrations/${file}`)} insert into auth.applied values ('${file}');`;
   if (!started) todo += sql("places.sql") + PEOPLE + (sample ? readFileSync(new URL("./sample.sql", import.meta.url), "utf8") : "");
+  // Kept apart, so a database made before these existed gets them too.
+  if (sample && !done.includes("sample-more.sql")) todo += `${readFileSync(new URL("./sample-more.sql", import.meta.url), "utf8")} insert into auth.applied values ('sample-more.sql');`;
   if (todo) await pg.exec(`begin;${todo};commit;`);
 }
 

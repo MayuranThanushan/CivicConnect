@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser } from "@playwright/test";
 import { totp } from "../dev/totp.ts";
-import { fillReport, fits, noTiles, PHOTO, sendIt, signIn } from "./helpers.ts";
+import { fillReport, fits, next, noTiles, PHOTO, sendIt, signIn } from "./helpers.ts";
 
 const wide = async (browser: Browser, who: string) => {
   const p = await (await browser.newContext({ viewport: { width: 1200, height: 850 }, locale: "en-GB" })).newPage();
@@ -114,8 +114,8 @@ test("each role sees its own pages", async ({ page, browser }) => {
   const links = async (who: string) => (await wide(browser, who)).getByRole("navigation", { name: "Staff" }).getByRole("link").allTextContents();
   expect(await links("field.waste")).toEqual(["My jobs"]);
   expect(await links("officer")).toEqual(["Dashboard", "Complaints", "Take a call"]);
-  expect(await links("manager")).toEqual(["Dashboard", "Complaints", "Take a call", "Staff"]);
-  expect(await links("admin")).toEqual(["Dashboard", "Complaints", "Take a call", "Staff", "Councils and rules"]);
+  expect(await links("manager")).toEqual(["Dashboard", "Complaints", "Take a call", "Staff", "Notices"]);
+  expect(await links("admin")).toEqual(["Dashboard", "Complaints", "Take a call", "Staff", "Notices", "Settings"]);
   await signIn(page, "citizen");
   await expect(page.getByRole("heading", { name: "My complaints" })).toBeVisible();
   await page.goto("/#/staff");
@@ -139,6 +139,7 @@ test("two-step sign-in is set up once, then asks for a code", async ({ page }) =
   await page.getByLabel("Six-digit code").fill(totp(secret));
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, "kandy");
   await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
@@ -187,7 +188,7 @@ test("the administrator adds a council that citizens can choose", async ({ page,
   await row.getByRole("button", { name: "Save" }).click();
   await expect(row).toContainText("Use 1 to 60 days");
   await noTiles(page);
-  await page.goto("/#/report/7.0,80.0");
+  await page.goto("/#/report/animals");
   await page.locator("#district").selectOption("colombo");
   await page.locator("#council").selectOption({ label: "Kesbewa" });
 });
@@ -216,8 +217,11 @@ test("an officer takes a call and passes on the private link", async ({ browser 
   await noTiles(officer);
   await officer.getByRole("link", { name: "Take a call" }).click();
   await officer.getByText("Stray or dead animals").click();
+  await next(officer);
   await officer.locator(".leaflet-container").click({ position: { x: 60, y: 60 } });
   await officer.getByLabel("Street or landmark").fill("Phone caller lane");
+  await next(officer);
+  await next(officer);
   await officer.getByRole("button", { name: "Send complaint" }).click();
   const link = await officer.getByLabel("Private link").inputValue();
   const caller = await (await browser.newContext({ locale: "en-GB" })).newPage();
@@ -245,7 +249,7 @@ test("an officer deletes an unsuitable photo", async ({ page, browser }) => {
 test("staff pages fit a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await signIn(page, "admin");
-  for (const [path, ready] of [["", ".tiles"], ["/list", ".queue"], ["/people", ".queue tbody tr"], ["/settings", ".rules tbody tr"], ["/new", ".pick label"]]) {
+  for (const [path, ready] of [["", ".trend"], ["/list", ".queue"], ["/notices", ".news li"], ["/people", ".queue tbody tr"], ["/settings", ".rules tbody tr"], ["/new", ".pick label"]]) {
     await page.goto(`/#/staff${path}`);
     await expect(page.locator(ready!).first()).toBeVisible();
     await fits(page);
@@ -254,4 +258,70 @@ test("staff pages fit a small phone", async ({ page }) => {
   await page.getByRole("link", { name: /CMB-901/ }).click();
   await expect(page.getByText("Accept and assign")).toBeVisible();
   await fits(page);
+});
+
+test("alerts reach the officer and the citizen", async ({ page, browser }) => {
+  await signIn(page, "citizen");
+  await expect(page.getByRole("heading", { name: "My complaints" })).toBeVisible();
+  await fillReport(page, "Alert lane", { x: 220, y: 60 }, "Dirty or broken public toilet");
+  const ref = await sendIt(page), officer = await wide(browser, "officer");
+  await officer.getByRole("button", { name: /^Alerts/ }).click();
+  await officer.locator(".alerts").getByRole("link", { name: new RegExp(ref) }).first().click();
+  await officer.getByLabel("Use a ready reply").selectOption({ index: 1 });
+  await officer.getByRole("button", { name: "Send reply" }).click();
+  await expect(officer.locator(".chat")).toContainText("Thank you for telling us");
+  await page.goto("/#/account");
+  await page.getByRole("button", { name: /^Alerts \(/ }).click();
+  await page.locator(".alerts").getByRole("link", { name: new RegExp(`New reply.*${ref}`) }).click();
+  await expect(page.locator(".chat")).toContainText("Thank you for telling us");
+  await expect(page.getByRole("button", { name: "Alerts", exact: true })).toBeVisible();
+});
+
+test("many complaints at once: choose, set priority, assign, then find them on the board", async ({ page, browser }) => {
+  const refs = [];
+  for (const [i, spot] of [{ x: 60, y: 240 }, { x: 240, y: 240 }].entries()) { await fillReport(page, `Bulk avenue ${i}`, spot, "Unauthorised building work"); refs.push(await sendIt(page)); }
+  const officer = await wide(browser, "officer");
+  await officer.goto("/#/staff/list");
+  await officer.getByLabel("Search").fill("bulk avenue");
+  await expect(officer.getByRole("row")).toHaveCount(3);
+  await officer.getByLabel("Choose all").check();
+  await officer.getByLabel("Set priority").selectOption("low");
+  await expect(officer.getByText("2 complaints set to low.")).toBeVisible();
+  await officer.getByLabel("Choose all").check();
+  await officer.getByLabel("Assign to department").selectOption("planning");
+  await expect(officer.getByText("2 complaints assigned.")).toBeVisible();
+  await officer.getByRole("button", { name: "Board" }).click();
+  const assigned = officer.getByRole("region", { name: "Assigned" });
+  for (const r of refs) await expect(assigned.getByRole("link", { name: new RegExp(r) })).toBeVisible();
+  await officer.getByRole("button", { name: "Map", exact: true }).click();
+  await expect(officer.locator(".leaflet-container")).toBeVisible();
+  // Coming back from a complaint keeps the list as it was.
+  await officer.getByRole("button", { name: "Board" }).click();
+  await assigned.getByRole("link", { name: new RegExp(refs[0]!) }).click();
+  await officer.getByRole("link", { name: "All complaints" }).click();
+  await expect(assigned.getByRole("link")).toHaveCount(2);
+});
+
+test("Ctrl+K finds a complaint", async ({ browser }) => {
+  const officer = await wide(browser, "officer");
+  await officer.keyboard.press("Control+k");
+  await officer.getByRole("combobox", { name: "Find a complaint or page" }).fill("CMB-902");
+  await expect(officer.getByRole("option", { name: /CMB-902/ })).toBeVisible();
+  await officer.keyboard.press("Enter");
+  await expect(officer.getByRole("heading", { name: "Street light not working" })).toBeVisible();
+  await expect(officer.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a manager's notice appears on the front page until it is deleted", async ({ page, browser }) => {
+  const manager = await wide(browser, "manager");
+  await manager.goto("/#/staff/notices");
+  await manager.getByLabel("Title").fill("Water cut on Hill Street");
+  await manager.getByLabel("Message").fill("From 9 am to noon.");
+  await manager.getByRole("button", { name: "Publish notice" }).click();
+  await expect(manager.getByText("The notice is on the public site.")).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Water cut on Hill Street" })).toBeVisible();
+  manager.once("dialog", (d) => d.accept());
+  await manager.getByRole("button", { name: "Delete: Water cut on Hill Street" }).click();
+  await expect(manager.getByText("Notice deleted.")).toBeVisible();
 });

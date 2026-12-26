@@ -1,0 +1,2 @@
+{ "name": "CivicConnect", "short_name": "CivicConnect", "description": "Report council problems anywhere in Sri Lanka and follow them until they are fixed.", "start_url": "/", "display": "standalone", "background_color": "#080d22", "theme_color": "#080d22",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

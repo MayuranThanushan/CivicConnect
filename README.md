@@ -7,9 +7,11 @@ This is a personal freelance project. It is not an official government service.
 ## What it does
 
 **Citizens** (Sinhala, Tamil or English)
-- File a complaint with a map pin and photo, as a guest or with an account
+- File a complaint in four short steps with a map pin and up to three photos, as a guest or with an account. An unfinished one is kept for a day
 - Track it by reference number, message the council, confirm or reopen the fix, and rate it
 - Join a complaint a neighbour already made
+- See accepted complaints on a public map, and each council's results: how much is fixed, how fast, and how people rated it
+- Read notices from the council, and get alerts in the app when something changes
 
 **Council staff** (English only)
 
@@ -19,6 +21,10 @@ This is a personal freelance project. It is not an official government service.
 | Officer | Set priority, assign, reply, reject, or move a complaint to another council. Can be limited to one department |
 | Manager | Everything an officer does, plus see late work passed up to them, and manage the staff of one council |
 | Administrator | See every council, add councils, set deadlines and starting priorities, manage all staff |
+
+Officers and managers can see complaints as a list, a board or a map, change many at once, send ready replies in three languages, and find anything with Ctrl+K. Managers can publish notices. Field workers can sort jobs by distance.
+
+It works on phones and computers, in light and dark mode.
 
 Priority sets the deadline: urgent means the next working day, high halves the normal time and low doubles it. Late work moves up to the manager by itself.
 
@@ -57,8 +63,9 @@ They exist only on your computer. Local data is kept in `.local-data`; stop the 
 
 | Place | What |
 |---|---|
-| `src/public/` | Landing page, complaint form, tracking and citizen accounts |
-| `src/staff/` | Dashboard, complaint list, staff and settings |
+| `src/public/` | Landing page, complaint form, tracking, public map, results and citizen accounts |
+| `src/staff/` | Dashboard, complaint list, notices, staff and settings |
+| `src/charts.tsx`, `src/island.ts` | Charts, and the district shapes of the island map |
 | `src/i18n.ts` | Sinhala, Tamil and English wording |
 | `supabase/migrations/` | Tables and all rules: who can do what, and in which order |
 | `supabase/places.sql` | Districts, councils, departments, categories and deadlines |
@@ -67,7 +74,9 @@ They exist only on your computer. Local data is kept in `.local-data`; stop the 
 | `tests/`, `e2e/` | Database and server tests, browser journeys |
 | `docs/DEPLOY.md` | Putting it online, backups and restoring |
 
-Built with TypeScript, React, Leaflet with OpenStreetMap, and Postgres on Supabase.
+Built with TypeScript, React, Leaflet with OpenStreetMap, and Postgres on Supabase. Icons from Lucide (ISC), typeface Geist (OFL). District shapes from geoBoundaries, made from data © OpenStreetMap contributors (ODbL).
+
+The complaints, people and notices in the local copy are invented.
 
 ## Tools
 

@@ -1,46 +1,55 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { CATEGORIES, onSession, rpc, signedIn, signOut } from "../api.ts";
-import { Icon, Logo } from "../icons.tsx";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { CATEGORIES, onSession, rpc, signedIn, signOut, type Account } from "../api.ts";
+import { Icon, Logo, type IconName } from "../icons.tsx";
 import { firstLanguage, LANGUAGES, words, type Language, type Words } from "../i18n.ts";
-import { Title } from "../ui.tsx";
+import { AlertsBell, Pop, ThemeButton, Title } from "../ui.tsx";
 import { MyAccount, NewPassword, Reset, SignIn, SignUp } from "./Account.tsx";
+import { Explore } from "./Explore.tsx";
 import { Form } from "./Form.tsx";
 import { Home } from "./Home.tsx";
+import { Results } from "./Results.tsx";
 import { Lookup, Track } from "./Track.tsx";
 
 export type Page = { w: Words; lang: Language };
 export const useSignedIn = () => useSyncExternalStore(onSession, signedIn);
+const SHORT = { en: "EN", si: "සිං", ta: "த" };
 
 export function Site({ path }: { path: string }) {
-  const [lang, setLang] = useState<Language>(firstLanguage), inside = useSignedIn(), menu = useRef<HTMLDetailsElement>(null);
-  const [staff, setStaff] = useState(false);
+  const [lang, setLang] = useState<Language>(firstLanguage), inside = useSignedIn(), [me, setMe] = useState<Account | null>(null);
   useEffect(() => { document.documentElement.lang = lang; try { localStorage.setItem("civicconnect.lang", lang); } catch { /* private mode */ } }, [lang]);
-  useEffect(() => { if (menu.current) menu.current.open = false; scrollTo(0, 0); }, [path]);
+  useEffect(() => { scrollTo(0, 0); }, [path]);
   useEffect(() => {
     let on = true;
-    setStaff(false);
-    if (inside) rpc<{ staff: string | null }>("my_account").then((a) => { if (on) setStaff(a.staff !== null); }, () => {});
+    setMe(null);
+    if (inside) rpc<Account>("my_account").then((a) => { if (on) setMe(a); }, () => {});
     return () => { on = false; };
   }, [inside]);
   const page = { w: words[lang], lang }, { w } = page;
   const [, name = "", rest = ""] = path.split("/").map(decodeSafe);
   const pages: Record<string, ReactNode> = {
-    report: <Form key={path} {...page} start={place(rest)} category={CATEGORIES.find((c) => c === rest)} />, track: <Lookup key={rest} {...page} start={rest} />, t: <Track key={rest} {...page} token={rest} />,
-    login: <SignIn {...page} />, register: <SignUp {...page} />, reset: <Reset {...page} />, "new-password": <NewPassword {...page} />, account: inside ? <MyAccount {...page} /> : <SignIn {...page} />, privacy: <Privacy {...page} />,
+    report: <Form key={path} {...page} start={place(rest)} category={CATEGORIES.find((c) => c === rest)} />, track: <Lookup key={rest} {...page} start={rest} />, t: <Track key={rest} {...page} token={rest} />, map: <Explore key={rest} {...page} start={rest} />, results: <Results {...page} />,
+    login: <SignIn {...page} />, register: <SignUp {...page} />, reset: <Reset {...page} />, "new-password": <NewPassword {...page} />, account: inside ? <MyAccount {...page} me={me} /> : <SignIn {...page} />, privacy: <Privacy {...page} />,
   };
+  const WIDE = ["results", "t", ...(inside ? ["account"] : [])];
   const at = (to: string) => (`/${name}` === to ? "page" as const : undefined);
-  const links = <><a href="#/report" aria-current={at("/report")}>{w.nav_report}</a><a href="#/track" aria-current={at("/track")}>{w.nav_track}</a>
-    {inside ? <><a href="#/account" aria-current={at("/account")}>{w.myComplaints}</a>{staff && <a href="#/staff">{w.workspace}</a>}<button className="link" onClick={() => { void signOut(); location.hash = "#/"; }}>{w.signOut}</button></>
-      : <a href="#/login" aria-current={at("/login")}>{w.signIn}</a>}</>;
+  const tab = (to: string, icon: IconName, text: string, className = "") => <a href={`#${to}`} aria-current={at(to)} className={className}><Icon name={icon} />{text}</a>;
+  const leave = () => { void signOut(); location.hash = "#/"; };
   return <>
     <header className="top"><div className="bar">
-      <a className="brand" href="#/"><Logo />CivicConnect</a>
-      <nav className="wide-nav" aria-label="Main">{links}</nav>
-      <div className="langs" role="group" aria-label="Language">{LANGUAGES.map(([code, label]) => <button key={code} lang={code} aria-pressed={code === lang} onClick={() => setLang(code)}>{label}</button>)}</div>
-      <details className="small-nav" ref={menu}><summary aria-label="Menu"><Icon name="menu" /></summary><nav aria-label="Main">{links}</nav></details>
+      <a className="brand" href="#/" aria-label="CivicConnect"><Logo /><span>CivicConnect</span></a>
+      <nav className="links" aria-label="Main"><a href="#/map" aria-current={at("/map")}>{w.nav_map}</a><a href="#/results" aria-current={at("/results")}>{w.nav_results}</a><a href="#/track" aria-current={at("/track")}>{w.nav_track}</a></nav>
+      <div className="seg langs" role="group" aria-label="Language">{LANGUAGES.map(([code, label]) => <button key={code} lang={code} aria-label={label} title={label} aria-pressed={code === lang} onClick={() => setLang(code)}>{SHORT[code]}</button>)}</div>
+      <ThemeButton label={w.dark} />
+      {inside && <AlertsBell staff={false} w={w} lang={lang} />}
+      {inside ? <span className="wide-only"><Pop label={w.account} button={<Icon name="user" />}>{me && <div className="top-line"><b>{me.name}</b><div className="small mute">{me.email}</div></div>}<a href="#/account"><Icon name="list" />{w.myComplaints}</a>{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}<button onClick={leave}><Icon name="out" />{w.signOut}</button></Pop></span>
+        : <a className="btn alt wide-only" href="#/login">{w.signIn}</a>}
+      <a className="btn go wide-only" href="#/report">{w.nav_report}</a>
     </div></header>
-    <main className={pages[name] ? (name === "account" && inside ? "" : "narrow") : "front"}>{pages[name] ?? <Home {...page} inside={inside} />}</main>
-    <footer className="foot"><div className="bar"><span>{w.trial}</span><span><a href="#/privacy">{w.privacyLink}</a> <a href="#/track">{w.nav_track}</a> {!inside && <a href="#/login">{w.signIn}</a>}</span></div></footer>
+    <main className={pages[name] ? (name === "map" ? "full" : WIDE.includes(name) ? "" : "narrow") : "front"}>{pages[name] ?? <Home {...page} inside={inside} />}</main>
+    {name !== "map" && <footer className="foot"><div className="bar"><div><a className="brand" href="#/"><Logo />CivicConnect</a><p>{w.trial}</p></div>
+      <ul><li><a href="#/report">{w.nav_report}</a></li><li><a href="#/track">{w.nav_track}</a></li><li><a href="#/map">{w.nav_map}</a></li><li><a href="#/results">{w.nav_results}</a></li></ul>
+      <ul>{!inside && <><li><a href="#/login">{w.signIn}</a></li><li><a href="#/register">{w.register}</a></li></>}<li><a href="#/privacy">{w.privacyLink}</a></li></ul></div></footer>}
+    <nav className="tabbar" aria-label="Main">{tab("/", "home", w.nav_home)}{tab("/map", "map", w.nav_map)}{tab("/report", "plus", w.nav_short, "file-it")}{tab("/track", "search", w.tab_track)}{tab("/account", "user", w.tab_me)}</nav>
   </>;
 }
 const decodeSafe = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -53,5 +62,5 @@ function place(text: string) {
 
 function Privacy({ w }: Page) {
   const email: string = import.meta.env.VITE_CONTACT_EMAIL ?? "";
-  return <><Title>{w.p_title}</Title><p>{w.p1}</p><p>{w.p2}</p><p>{w.p3}</p><p>{w.p4}</p><p>{w.p5}</p><p>{w.p6} {email && <a href={`mailto:${email}`}>{email}</a>}</p></>;
+  return <><Title>{w.p_title}</Title><div className="card after"><p>{w.p1}</p><p>{w.p2}</p><p>{w.p_map}</p><p>{w.p3}</p><p>{w.p4}</p><p>{w.p5}</p><p>{w.p6} {email && <a href={`mailto:${email}`}>{email}</a>}</p></div></>;
 }

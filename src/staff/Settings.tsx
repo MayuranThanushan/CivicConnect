@@ -19,7 +19,7 @@ export function Settings({ places, leave }: { places: Places | null; leave: () =
     } catch (x) { const c = codeOf(x); if (c === "signed_out") return leave(); setProblem(c === "taken" ? "A council with this name or reference letters already exists." : w[c]); }
     setBusy(false);
   }
-  return <><Title>Councils and rules</Title>
+  return <><div className="head"><Title>Councils and rules</Title></div>
     <section className="card"><h2>Deadlines and priorities</h2><p className="small mute">For new complaints. Days are working days at normal priority. Urgent is always the next working day, high is half and low is double.</p>
       <div className="scroll"><table className="rules"><thead><tr><th scope="col">Problem</th><th scope="col">Days to fix</th><th scope="col">Starting priority</th><th scope="col"><span className="hidden">Save</span></th></tr></thead><tbody>{places?.categories.map((c) => <Rule key={c.code} c={c} leave={leave} />)}</tbody></table></div></section>
     <div className="split"><section className="card"><h2>Councils ({places?.councils.filter((c) => c.kind !== "desk").length ?? "…"})</h2><p className="small mute">Every district also has a desk for places without their own council here.</p>

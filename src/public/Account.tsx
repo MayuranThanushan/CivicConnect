@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { codeOf, rpc, sendResetLink, setPassword, signIn, signUp, staffRpc, type Account, type ErrorCode, type MyReport } from "../api.ts";
-import { Icon } from "../icons.tsx";
+import { codeOf, rpc, sendResetLink, setPassword, signIn, signOut, signUp, staffRpc, type Account, type ErrorCode, type MyReport } from "../api.ts";
+
+import { Icon, Tile } from "../icons.tsx";
 import { nameOf, usePlaces } from "../places.ts";
-import { PriorityTag, Title, useLoad } from "../ui.tsx";
+import { Blank, dateIn, PriorityTag, Skeleton, Title, useLoad } from "../ui.tsx";
 import { TwoStep } from "../staff/TwoStep.tsx";
 import { forgetAll, mine } from "./saved.ts";
 import type { Page } from "./Site.tsx";
-import { dateIn } from "./Track.tsx";
 
 /** Runs a form's work once at a time and shows what went wrong. */
 function useWork(w: Page["w"]) {
@@ -62,20 +62,20 @@ export function NewPassword({ w }: Page) {
     {!(passed && work.error === "two_step") && work.alert}<button className="wide" disabled={work.busy}>{w.save}</button></form></Panel>;
 }
 
-export function MyAccount({ w, lang }: Page) {
+export function MyAccount({ w, lang, me }: Page & { me: Account | null }) {
   const { places } = usePlaces(), date = dateIn(lang), [guest, setGuest] = useState(mine), work = useWork(w);
   const { data: list, error, reload } = useLoad(() => staffRpc<MyReport[]>("my_reports"), "mine");
   const extra = guest.filter((g) => !list?.some((r) => r.ref === g.ref));
   return <>
-    <div className="row"><Title>{w.myComplaints}</Title><a className="btn push" href="#/report"><Icon name="plus" /> {w.nav_report}</a></div>
+    <div className="head"><Title>{w.myComplaints}</Title><div className="push">{me?.staff && <a className="btn alt" href="#/staff">{w.workspace}</a>}<a className="btn go" href="#/report"><Icon name="plus" />{w.nav_report}</a></div></div>
     {error && <p className="err" role="alert">{w[error]} <button className="alt" onClick={reload}>{w.retry}</button></p>}
-    {list && extra.length > 0 && <form className="note" onSubmit={work.run(async () => { await staffRpc("claim_reports", { p_tokens: extra.map((g) => g.token) }); forgetAll(); setGuest([]); await reload(); })}>
+    {list && extra.length > 0 && <form className="note blue" onSubmit={work.run(async () => { await staffRpc("claim_reports", { p_tokens: extra.map((g) => g.token) }); forgetAll(); setGuest([]); await reload(); })}>
       <b>{w.onPhone}: {extra.map((g) => g.ref).join(", ")}</b><p>{w.claimText}</p>{work.alert}<button disabled={work.busy}>{w.claim}</button></form>}
-    {!list && !error && <p>{w.wait}</p>}
-    {list?.length === 0 && <p className="card mute">{w.none}</p>}
-    <div className="grid">{list?.map((r) => <a className="issue" key={r.ref} href={`#/t/${r.ref}`}><span className="issue-top"><Icon name={r.category} /><b>{w[r.category]}</b></span><span>{r.place}</span>
+    {!list && !error && <Skeleton label={w.wait} />}
+    {list?.length === 0 && <div className="card"><Blank icon="list">{w.none}</Blank></div>}
+    <div className="grid">{list?.map((r) => <a className="issue" key={r.ref} href={`#/t/${r.ref}`}><Tile c={r.category} /><span><b>{w[r.category]}</b><span>{r.place}</span>
       <span className="small mute">{r.ref} · {nameOf(places, r.council, w, lang)} · {date(r.created_at)}</span>
-      <span><span className={`tag ${r.status}`}>{w[`s_${r.status}`]}</span> <PriorityTag p={r.priority} w={w} /> {r.reply && <span className="tag fix_submitted">{w.newReply}</span>} {r.overdue && <span className="tag late">{w.e_overdue}</span>}</span></a>)}</div>
+      <span className="row"><span className={`tag ${r.status}`}>{w[`s_${r.status}`]}</span> <PriorityTag p={r.priority} w={w} /> {r.reply && <span className="tag fix_submitted">{w.newReply}</span>} {r.overdue && <span className="tag late">{w.e_overdue}</span>}</span></span></a>)}</div>
     <Details w={w} />
   </>;
 }
@@ -89,5 +89,5 @@ function Details({ w }: Pick<Page, "w">) {
     <form onSubmit={work.run(async () => { setDone(false); await staffRpc("save_account", { p_name: name, p_phone: phone }); setDone(true); })}>
       <Field id="name" label={w.name} required maxLength={80} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
       <Field id="phone" label={w.phone} type="tel" autoComplete="tel" placeholder="077 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} help={w.phoneHelp} />
-      {work.alert}<p role="status">{done && w.saved}</p><button className="alt" disabled={work.busy}>{w.save}</button></form></section>;
+      {work.alert}<p role="status">{done && w.saved}</p><div className="row after"><button disabled={work.busy}>{w.save}</button><button type="button" className="alt" onClick={() => { void signOut(); location.hash = "#/"; }}><Icon name="out" />{w.signOut}</button></div></form></section>;
 }

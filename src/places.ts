@@ -23,7 +23,7 @@ export const placeName = (p: Name, lang: Language) => (lang === "si" && p.name_s
 export const councilName = (c: Council, w: Words, lang: Language) => (c.kind === "desk" ? w.desk.replace("{0}", placeName(c, lang)) : placeName(c, lang));
 export const nameOf = (places: Places | null, id: string, w: Words, lang: Language) => { const c = places?.councils.find((x) => x.id === id); return c ? councilName(c, w, lang) : "…"; };
 
-const metres = (a: Point, b: Point) => Math.hypot((a.lat - b.lat) * 111_320, (a.lng - b.lng) * 111_320 * Math.cos((b.lat * Math.PI) / 180));
+export const metres = (a: Point, b: Point) => Math.hypot((a.lat - b.lat) * 111_320, (a.lng - b.lng) * 111_320 * Math.cos((b.lat * Math.PI) / 180));
 export const covers = (c: Council, p: Point) => metres(p, c) <= c.radius_km * 1000;
 /** A first guess from the pin: a town council if we are close to its centre, otherwise the nearest district's desk. */
 export function guess(places: Places, p: Point): Council | undefined {

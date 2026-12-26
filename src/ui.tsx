@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { codeOf, type ErrorCode, type Photo, type Priority } from "./api.ts";
-import type { Words } from "./i18n.ts";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { codeOf, staffRpc, type Alerts, type ErrorCode, type Photo, type Priority } from "./api.ts";
+import type { Language, Words } from "./i18n.ts";
+import { Icon, Tile, type IconName } from "./icons.tsx";
 import { photoUrl } from "./photo.ts";
 
 /** Loads data, and ignores answers that arrive after the page has moved on. */
@@ -17,22 +18,92 @@ export function useLoad<T>(load: () => Promise<T>, key: string) {
   return { ...(state.key === key ? state : { key, data: undefined, error: undefined }), reload };
 }
 
+/** Loads again every minute, on every page change, and when the person comes back to this tab. */
+export function useFresh(reload: () => void) {
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === "visible") reload(); }, timer = setInterval(look, 60_000);
+    addEventListener("hashchange", look); document.addEventListener("visibilitychange", look);
+    return () => { clearInterval(timer); removeEventListener("hashchange", look); document.removeEventListener("visibilitychange", look); };
+  }, [reload]);
+}
+
+const locale = { en: "en-GB", si: "si-LK", ta: "ta-LK" };
+export const dateIn = (lang: Language) => (iso: string, time = false) =>
+  new Intl.DateTimeFormat(locale[lang], { timeZone: "Asia/Colombo", dateStyle: "medium", ...(time ? { timeStyle: "short" } : {}) }).format(new Date(iso));
+export const dayIn = (lang: Language) => (iso: string) => new Intl.DateTimeFormat(locale[lang], { timeZone: "Asia/Colombo", day: "numeric", month: "short" }).format(new Date(iso));
+/** "3 days ago", "in 2 hours". */
+export const agoIn = (lang: Language) => (iso: string) => {
+  const min = (Date.parse(iso) - Date.now()) / 60_000, f = new Intl.RelativeTimeFormat(locale[lang], { numeric: "auto" }), size = Math.abs(min);
+  return size < 60 ? f.format(Math.round(min), "minute") : size < 1440 ? f.format(Math.round(min / 60), "hour") : f.format(Math.round(min / 1440), "day");
+};
+
 export function Title({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { ref.current?.focus(); }, []);
+  useEffect(() => { ref.current?.focus({ preventScroll: true }); }, []);
   return <h1 ref={ref} tabIndex={-1}>{children}</h1>;
 }
+export const Skeleton = ({ label, rows = 3 }: { label: string; rows?: number }) => <div className="skel" role="status"><span className="hidden">{label}</span>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>;
+export const Blank = ({ icon, children }: { icon: IconName; children: ReactNode }) => <div className="blank"><Icon name={icon} />{children}</div>;
+/** Small bars like a signal sign, so priority does not depend on colour. */
+export const PriorityTag = ({ p, w }: { p: Priority; w: Words }) => <span className={`tag pr ${p}`}>{p !== "urgent" && <svg className="bars3" viewBox="0 0 15 13" aria-hidden="true">{[0, 1, 2].map((i) => <rect key={i} x={i * 5.5} y={9 - i * 4} width="4" height={4 + i * 4} rx="1" fill="currentColor" opacity={i < { high: 3, normal: 2, low: 1 }[p] ? 1 : 0.25} />)}</svg>}{w[`pr_${p}`]}</span>;
 
-export const PriorityTag = ({ p, w }: { p: Priority; w: Words }) => <span className={`tag pr ${p}`}>{w[`pr_${p}`]}</span>;
-
-export function PhotoPair({ photos, load, words }: { photos: Photo[] | null; load: (id: string) => Promise<string>; words: { before: string; after: string; wait: string; none: string } }) {
-  const before = photos?.find((p) => p.kind === "before"), after = photos?.filter((p) => p.kind === "after").at(-1);
-  return <div className="pair">
-    <figure>{before ? <LoadedPhoto key={before.id} id={before.id} alt={words.before} load={load} /> : <div className="empty">{words.none}</div>}<figcaption>{words.before}</figcaption></figure>
-    <figure>{after ? <LoadedPhoto key={after.id} id={after.id} alt={words.after} load={load} /> : <div className="empty">{words.wait}</div>}<figcaption>{words.after}</figcaption></figure>
-  </div>;
+/** Short messages that stay while the page changes. */
+let shown: { id: number; text: string }[] = [];
+const listeners = new Set<() => void>(), tell = () => listeners.forEach((f) => f());
+export function toast(text: string) {
+  const id = Date.now() + Math.random();
+  shown = [...shown, { id, text }]; tell();
+  setTimeout(() => { shown = shown.filter((t) => t.id !== id); tell(); }, 7000);
 }
-function LoadedPhoto({ id, alt, load }: { id: string; alt: string; load: (id: string) => Promise<string> }) {
-  const { data, error } = useLoad(() => load(id), id);
-  return data ? <img src={photoUrl(data)} alt={alt} /> : <div className="empty">{error ? "✕" : "…"}</div>;
+export function Toasts() {
+  const list = useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f); }; }, () => shown);
+  return <ul className="toasts" role="status">{list.map((t) => <li key={t.id}>{t.text}</li>)}</ul>;
+}
+
+const THEME = "civicconnect.theme";
+export function applyTheme() {
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(THEME); } catch { /* private mode */ }
+  document.documentElement.dataset.theme = saved ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+export function ThemeButton({ label }: { label: string }) {
+  const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
+  return <button className="round" aria-label={label} aria-pressed={dark} onClick={() => { const next = dark ? "light" : "dark"; document.documentElement.dataset.theme = next; try { localStorage.setItem(THEME, next); } catch { /* private mode */ } setDark(!dark); }}><Icon name={dark ? "sun" : "moon"} /></button>;
+}
+
+/** A button that opens a small panel. Closes on Escape, a click elsewhere, or a new page. */
+export function Pop({ label, button, className = "round", panel = "", up, onOpen, children }: { label: string; button: ReactNode; className?: string; panel?: string; up?: boolean; onOpen?: () => void; children: ReactNode }) {
+  const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null), opener = useRef<HTMLButtonElement>(null), id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }, key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); opener.current?.focus(); } }, moved = () => setOpen(false);
+    addEventListener("pointerdown", away); addEventListener("keydown", key); addEventListener("hashchange", moved);
+    return () => { removeEventListener("pointerdown", away); removeEventListener("keydown", key); removeEventListener("hashchange", moved); };
+  }, [open]);
+  return <div className="pop" ref={box}><button ref={opener} type="button" className={className} aria-label={label} aria-expanded={open} aria-controls={id} onClick={() => { if (!open) onOpen?.(); setOpen(!open); }}>{button}</button>
+    {open && <div className={`pop-in ${panel}${up ? " up" : ""}`} id={id}>{children}</div>}</div>;
+}
+
+/** Checks for news once a minute while the page is on screen. */
+export function AlertsBell({ staff, w, lang }: { staff: boolean; w: Words; lang: Language }) {
+  const { data, reload } = useLoad(() => staffRpc<Alerts>("my_alerts", { p_staff: staff }), String(staff)), [seen, setSeen] = useState(false), ago = agoIn(lang);
+  useFresh(useCallback(() => { setSeen(false); void reload(); }, [reload]));
+  const unread = seen ? 0 : data?.unread ?? 0;
+  return <Pop label={unread ? `${w.alerts} (${unread})` : w.alerts} panel="alerts" button={<><Icon name="bell" />{unread > 0 && <span className="badge">{unread > 99 ? "99+" : unread}</span>}</>} onOpen={() => { setSeen(true); if (data?.unread) void staffRpc("read_alerts", { p_staff: staff }).catch(() => {}); }}>
+    <div className="top-line"><b>{w.alerts}</b></div>{!data?.rows.length ? <Blank icon="bell">{w.noAlerts}</Blank> : <ul>{data.rows.map((a, i) => <li key={i}><a className={a.unread ? "new" : ""} href={staff ? `#/staff/c/${a.id}` : `#/t/${a.ref}`}><Tile c={a.category} small /><span><b>{staff && a.kind === "message" ? w.msgCitizen : w[`e_${a.kind}`]}</b><br /><span className="small mute">{w[a.category]} · {a.ref} · {ago(a.at)}</span></span></a></li>)}</ul>}</Pop>;
+}
+
+/** Photos open large when pressed. */
+export function PhotoPair({ photos, load, words }: { photos: Photo[] | null; load: (id: string) => Promise<string>; words: { before: string; after: string; wait: string; none: string; close: string } }) {
+  const before = photos?.filter((p) => p.kind === "before") ?? [], after = photos?.filter((p) => p.kind === "after").at(-1);
+  return <><div className="shots">
+    <figure>{before[0] ? <LoadedPhoto key={before[0].id} id={before[0].id} alt={words.before} load={load} close={words.close} /> : <div className="empty">{words.none}</div>}<figcaption>{words.before}</figcaption></figure>
+    <figure>{after ? <LoadedPhoto key={after.id} id={after.id} alt={words.after} load={load} close={words.close} /> : <div className="empty">{words.wait}</div>}<figcaption>{words.after}</figcaption></figure>
+  </div>{before.length > 1 && <div className="thumbs">{before.slice(1).map((p, i) => <LoadedPhoto key={p.id} id={p.id} alt={`${words.before} ${i + 2}`} load={load} close={words.close} />)}</div>}</>;
+}
+function LoadedPhoto({ id, alt, load, close }: { id: string; alt: string; load: (id: string) => Promise<string>; close: string }) {
+  const { data, error } = useLoad(() => load(id), id), big = useRef<HTMLDialogElement>(null);
+  if (!data) return <div className="empty">{error ? <Icon name="x" /> : "…"}</div>;
+  return <><button type="button" className="shot" onClick={() => big.current?.showModal()}><img src={photoUrl(data)} alt={alt} /></button>
+    <dialog className="light" ref={big} onClick={(e) => { if (e.target === big.current) big.current.close(); }}><img src={photoUrl(data)} alt="" /><button type="button" className="alt" onClick={() => big.current?.close()}><Icon name="x" />{close}</button></dialog></>;
 }

@@ -42,6 +42,8 @@ test("a job goes from phone to confirmed fix, with one reopening", async ({ page
   await page.reload();
   await page.getByRole("button", { name: "Yes, it is fixed" }).click();
   await expect(page.getByText("Fixed and confirmed")).toBeVisible();
+  await page.getByRole("button", { name: "4", exact: true }).click();
+  await expect(page.getByText("Thank you for your rating.")).toBeVisible();
 });
 
 test("a job changed by someone else shows the latest version", async ({ page, browser }) => {

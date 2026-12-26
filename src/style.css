@@ -70,3 +70,6 @@ nav a[aria-current] { color: var(--main); border-color: var(--main); }
 table { border-collapse: collapse; width: 100%; overflow-wrap: normal; } th, td { padding: 10px 12px; text-align: right; font-variant-numeric: tabular-nums; } th:first-child { text-align: left; }
 thead th { font-size: 14px; color: var(--mute); } tbody tr { border-top: 1px solid var(--line); }
 @media (max-width: 480px) { th, td { padding: 10px 7px; } }
+.qr { display: block; width: 200px; background: #fff; border-radius: 8px; margin-bottom: 12px; } code { font-size: 15px; }
+div.narrow { max-width: 600px; margin: auto; } summary { cursor: pointer; font-weight: 600; } details[open] summary { margin-bottom: 10px; }
+button.wide { margin-top: 12px; }

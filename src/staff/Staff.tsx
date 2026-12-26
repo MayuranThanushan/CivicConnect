@@ -2,11 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { codeOf, signedIn, signIn, signOut, staffRpc, type ErrorCode, type Job, type JobDetail, type Profile } from "../api.ts";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
 import { PhotoPair, Title, useLoad } from "../ui.tsx";
+import { Form } from "../resident/Form.tsx";
 import { Results } from "./Results.tsx";
+import { TwoStep } from "./TwoStep.tsx";
 import { BLOCKED, date, status, w } from "./shared.tsx";
 
 const VIEWS = [["open", "To do"], ["waiting", "Waiting for the resident"], ["closed", "Closed"]] as const;
 const NO_PHOTO = [["unsafe", "Not safe to take a photo"], ["dark", "Too dark"], ["no_camera", "No working camera"]];
+const REMOVE = [["person", "Shows a person"], ["plate", "Shows a number plate"], ["unsuitable", "Unsuitable"]];
 const REJECT = [["not_found", "No garbage found there"], ["not_council", "Not the council's responsibility"], ["unsuitable", "Unsuitable report or photo"]];
 
 export default function Staff({ jobId }: { jobId?: string }) {
@@ -33,19 +36,20 @@ function Workspace({ jobId, leave }: { jobId?: string; leave: () => void }) {
   const me = useLoad(() => staffRpc<Profile>("my_profile"), "me");
   useEffect(() => { if (me.error === "signed_out") leave(); }, [me.error, leave]);
   const out = <button className="alt" onClick={async () => { await signOut(); leave(); }}>Sign out</button>;
+  if (me.error === "two_step") return <main className="narrow"><TwoStep done={me.reload} leave={leave} />{out}</main>;
   if (!me.data) return <main className="narrow">{me.error
     ? <><p className="err" role="alert">{me.error === "not_allowed" ? "This account is not on the staff list. Ask your administrator." : w[me.error]}</p><div className="row"><button onClick={me.reload}>Try again</button>{out}</div></>
     : <p>{w.wait}</p>}</main>;
   return <><header><div className="bar"><a className="brand" href="#/staff">CivicConnect</a>{me.data.role !== "field" && <nav><a href="#/staff" aria-current={jobId === "results" ? undefined : "page"}>Jobs</a><a href="#/staff/results" aria-current={jobId === "results" ? "page" : undefined}>Results</a></nav>}
     <span className="small mute">{me.data.name}, {me.data.council}</span>{out}</div></header>
-    <main>{jobId === "results" ? <Results leave={leave} /> : jobId ? <Detail key={jobId} id={jobId} me={me.data} leave={leave} /> : <List leave={leave} />}</main></>;
+    <main>{jobId === "results" ? <Results leave={leave} /> : jobId === "new" && me.data.role !== "field" ? <div className="narrow"><Form w={w} staff /></div> : jobId ? <Detail key={jobId} id={jobId} me={me.data} leave={leave} /> : <List leave={leave} lead={me.data.role !== "field"} />}</main></>;
 }
 
-function List({ leave }: { leave: () => void }) {
+function List({ leave, lead }: { leave: () => void; lead: boolean }) {
   const [view, setView] = useState<(typeof VIEWS)[number][0]>("open");
   const jobs = useLoad(() => staffRpc<Job[]>("list_issues", { p_view: view }), view);
   useEffect(() => { if (jobs.error === "signed_out") leave(); }, [jobs.error, leave]);
-  return <><Title>Garbage jobs</Title>
+  return <><div className="row"><Title>Garbage jobs</Title>{lead && <a className="btn alt push" href="#/staff/new">New report by phone</a>}</div>
     <div className="row tabs">{VIEWS.map(([k, name]) => <button key={k} className={k === view ? "" : "alt"} aria-pressed={k === view} onClick={() => setView(k)}>{name}</button>)}<button className="alt" onClick={jobs.reload}>Refresh</button></div>
     {jobs.error && <p className="err" role="alert">{w[jobs.error]}</p>}
     {!jobs.data && !jobs.error && <p>{w.wait}</p>}
@@ -61,6 +65,7 @@ function Choice({ id, label, options, value, set }: { id: string; label: string;
 function Detail({ id, me, leave }: { id: string; me: Profile; leave: () => void }) {
   const { data: j, error, reload } = useLoad(() => staffRpc<JobDetail>("get_issue", { p_id: id }), id);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<ErrorCode | null>(null);
+  const [gone, setGone] = useState(""), [why, setWhy] = useState("");
   const [team, setTeam] = useState(""), [reason, setReason] = useState(""), [blocked, setBlocked] = useState(""), [noPhoto, setNoPhoto] = useState(""), [photo, setPhoto] = useState<string | null>(null);
   useEffect(() => { if (error === "signed_out" || problem === "signed_out") leave(); }, [error, problem, leave]);
   const back = <a className="back" href="#/staff">← All jobs</a>;
@@ -68,7 +73,7 @@ function Detail({ id, me, leave }: { id: string; me: Profile; leave: () => void 
 
   async function act(name: string, args: object) {
     setBusy(true); setProblem(null);
-    try { await staffRpc(name, { p_id: id, ...args }); setPhoto(null); setReason(""); setBlocked(""); setNoPhoto(""); setTeam(""); }
+    try { await staffRpc(name, name === "remove_photo" ? args : { p_id: id, ...args }); setPhoto(null); setReason(""); setBlocked(""); setNoPhoto(""); setTeam(""); setGone(""); setWhy(""); }
     catch (e) { setProblem(codeOf(e)); }
     await reload(); setBusy(false);
   }
@@ -84,7 +89,7 @@ function Detail({ id, me, leave }: { id: string; me: Profile; leave: () => void 
     <div className="split"><div>
       <p><b>{j.place}</b>{j.description && <><br />{j.description}</>}<br /><span className="mute">{j.ref} · Due {date(j.due_at)}{j.team && ` · ${j.team}`}{j.people > 1 && ` · ${j.people} people reported this`}{j.reopened_count > 0 && ` · Reopened ${j.reopened_count}×`}</span></p>
       <a className="btn alt" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${j.lat},${j.lng}`}>Get directions</a>
-      <PhotoPair photos={j.photos} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, wait: "Photo appears here when the work is done" }} />
+      <PhotoPair photos={j.photos} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: ["closed", "unconfirmed", "rejected", "fix_submitted"].includes(j.status) ? w.noPhoto : "Photo appears here when the work is done" }} />
     </div><div>
       {leads && ["submitted", "reopened", "assigned"].includes(j.status) && <section className="card"><label htmlFor="team">Give this job to</label>
         <select id="team" value={chosen} onChange={(e) => setTeam(e.target.value)}>{me.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
@@ -99,8 +104,12 @@ function Detail({ id, me, leave }: { id: string; me: Profile; leave: () => void 
         <button className="wide" disabled={busy || !(photo || noPhoto)} onClick={() => act("submit_fix", { p_photo: photo, p_reason: photo ? null : noPhoto })}>Submit as fixed</button></section>}
       {["assigned", "in_progress"].includes(j.status) && <section className="card"><Choice id="blocked" label="Delayed? Tell the resident why" options={BLOCKED} value={blocked} set={setBlocked} />
         <button className="alt" disabled={busy || !blocked} onClick={() => act("block_issue", { p_reason: blocked })}>Record the delay</button></section>}
+      {leads && j.photos.length > 0 && <details className="card"><summary>Remove a photo</summary><p className="small">For faces, number plates or unsuitable pictures. The photo is deleted for good, and the log shows who removed it.</p>
+        <Choice id="gone" label="Which photo?" options={j.photos.map((p, n) => [p.id, `${n + 1}. ${p.kind === "before" ? "Before" : "After"}`])} value={gone} set={setGone} />
+        <Choice id="why" label="Why?" options={REMOVE} value={why} set={setWhy} />
+        <button className="danger" disabled={busy || !gone || !why} onClick={() => { if (confirm("Delete this photo for good?")) void act("remove_photo", { p_photo: gone, p_reason: why }); }}>Delete the photo</button></details>}
       <h2>Activity log</h2><ol className="time">{[...j.events].reverse().map((e, i) => <li key={i}><b>{LOG[e.kind]}</b>{e.note && <div>{e.kind === "assigned" ? e.note : w[`n_${e.note}` as keyof typeof w]}</div>}<div className="small mute">{date(e.at, true)} · {e.actor ?? (["overdue", "auto_closed", "auto_confirmed"].includes(e.kind) ? "Automatic" : "Resident")}</div></li>)}</ol>
     </div></div></>;
 }
 const LOG = { submitted: "Report received", assigned: "Assigned", started: "Work started", blocked: "Delayed", fix_submitted: "Submitted as fixed", confirmed: "Fix confirmed", reopened: "Reopened: not fixed", rejected: "Not accepted",
-  overdue: "Late", joined: "Another resident reported this", others_confirmed: "Another resident says it is fixed", auto_closed: "Closed after 7 days without an answer", auto_confirmed: "Closed after 7 days, with a resident's yes" };
+  photo_removed: "Photo removed", overdue: "Late", joined: "Another resident reported this", others_confirmed: "Another resident says it is fixed", auto_closed: "Closed after 7 days without an answer", auto_confirmed: "Closed after 7 days, with a resident's yes" };

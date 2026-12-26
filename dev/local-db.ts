@@ -22,7 +22,10 @@ export const USERS = { officer: id(1), fieldA: id(2), fieldB: id(3), other: id(4
 export const LOCAL_PASSWORD = "local-only";
 
 const PEOPLE = `
-insert into auth.users values
+alter table auth.users add column if not exists totp_secret text, add column if not exists totp_ready boolean not null default false;
+-- Practice accounts for Colombo skip two-step sign-in. The other council keeps it, so it can be tried and tested.
+update app.councils set two_step = false where id = 'colombo';
+insert into auth.users (id, email, password) values
   ('${USERS.officer}', 'officer@example.test', '${LOCAL_PASSWORD}'),
   ('${USERS.fieldA}', 'field.a@example.test', '${LOCAL_PASSWORD}'),
   ('${USERS.fieldB}', 'field.b@example.test', '${LOCAL_PASSWORD}'),
@@ -39,10 +42,10 @@ insert into app.staff (user_id, council_id, name, role, team_id) values
   ('${USERS.other}', 'other', 'Other Officer', 'officer', null),
   ('${USERS.manager}', 'colombo', 'Local Manager', 'manager', null) on conflict do nothing;`;
 
-export type Caller = { userId?: string; ip?: string };
+export type Caller = { userId?: string; ip?: string; aal?: "aal1" | "aal2" };
 export class UnknownFunction extends Error {}
 
-const MIGRATIONS = ["0001_core.sql", "0002_accountability.sql"];
+const MIGRATIONS = ["0001_core.sql", "0002_accountability.sql", "0003_pilot.sql"];
 
 /** Applies whatever this database has not had yet, so practice data survives updates. */
 async function prepare(pg: PGlite) {
@@ -74,7 +77,7 @@ export async function createLocalDb(options: { dataDir?: string; pg?: PGlite; sa
     const list = keys.map((k, i) => `"${k}" => $${i + 1}::${fn.types[fn.names!.indexOf(k)]}`).join(", ");
     return pg.transaction(async (tx) => {
       await tx.query("select set_config('request.jwt.claims', $1, true), set_config('request.headers', $2, true)",
-        [who.userId ? JSON.stringify({ sub: who.userId }) : "", JSON.stringify(who.ip ? { "cf-connecting-ip": who.ip } : {})]);
+        [who.userId ? JSON.stringify({ sub: who.userId, aal: who.aal ?? "aal2" }) : "", JSON.stringify(who.ip ? { "cf-connecting-ip": who.ip } : {})]);
       await tx.exec(`set local role ${who.userId ? "authenticated" : "anon"}`);
       return (await tx.query<{ r: T }>(`select public."${name}"(${list}) r`, Object.values(args))).rows[0]!.r;
     });

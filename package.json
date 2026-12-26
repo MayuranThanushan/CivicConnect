@@ -9,7 +9,11 @@
     "types": "tsc --noEmit",
     "build": "vite build",
     "e2e": "playwright test",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs",
+    "backup": "node --env-file=.env.backup --experimental-strip-types --no-warnings tools/backup.ts save",
+    "restore": "node --env-file=.env.backup --experimental-strip-types --no-warnings tools/backup.ts restore",
+    "poster": "node --experimental-strip-types --no-warnings tools/poster.ts",
+    "setup-sql": "node --experimental-strip-types --no-warnings tools/setup-sql.ts"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
@@ -21,9 +25,13 @@
     "@playwright/test": "^1.66.1",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

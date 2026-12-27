@@ -12,6 +12,7 @@ test("from the front page: choose a problem, file it as a guest, then track the 
   await noTiles(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("That pothole won’t report itself.");
+  await expect(page.getByText("Preview: councils don’t receive these reports yet.")).toBeVisible();
   await page.getByRole("link", { name: "Pothole or damaged road", exact: true }).click();
   await expect(page.getByText("Step 2 of 4")).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
@@ -19,6 +20,7 @@ test("from the front page: choose a problem, file it as a guest, then track the 
   await fillReport(page, "Near the bakery, shop 3 < 5 & co", { x: 200, y: 40 }, "Pothole or damaged road");
   await next(page);
   await expect(page.getByText("Goes to:")).toContainText("Colombo, Roads and drains");
+  await expect(page.getByText("Preview: councils don’t receive these reports yet.")).toBeVisible();
   await page.getByRole("button", { name: "Change: Details" }).click();
   const ref = await sendIt(page);
   await expect(page.getByText(`Sent. Your number is ${ref}.`)).toBeVisible();

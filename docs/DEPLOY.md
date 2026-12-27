@@ -135,4 +135,6 @@ The count and dates stay; the photo, words, messages, private link and exact pla
 - Native speakers checking the Sinhala and Tamil
 - Each council's agreement to receive complaints this way, with its own deadlines and public holidays
 
+Until then, the front page and the report form (except its map step) say “Preview: councils don’t receive these reports yet.” Once councils do receive them, add `VITE_COUNCILS_READY=yes` to `.env.production.local`, build and deploy again, and the line is gone. It goes for the whole country at once.
+
 Known limits: staff and citizens see updates only inside the app, until email, text or phone alerts are connected. The map and the place search use OpenStreetMap's shared services, which suit light use only. The free project sleeps after a week with little use. Supabase sends an email first, and it can be woken in the dashboard.

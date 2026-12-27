@@ -10,6 +10,7 @@ import { LocationHelp, useAllowed, type Trouble } from "./Locate.tsx";
 import { PlaceSearch } from "./PlaceSearch.tsx";
 import { draft, newToken, remember, saveDraft, savePhotos } from "./saved.ts";
 import type { Page } from "./Site.tsx";
+import { Preview } from "./Preview.tsx";
 import { StormWatch } from "./StormWatch.tsx";
 
 const MapPicker = lazy(() => import("./MapPicker.tsx")), Voice = lazy(() => import("./Voice.tsx"));
@@ -151,7 +152,7 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
   const groups = DEPARTMENTS.map((d) => ({ d, list: shown.filter((c) => c.department === d) })).filter((g) => g.list.length);
   const heads = [w.type, w.where, w.details, w.check];
   return <>
-    <div className="filing"><div data-early={step < 4 || undefined}><Title>{staff ? "Take a call" : w.nav_report}</Title>{staff && <p className="lead">Write down a problem someone reports by phone or in person.</p>}
+    <div className="filing"><div data-early={step < 4 || undefined}><Title>{staff ? "Take a call" : w.nav_report}</Title>{/* Not above the map: there it would push the pin under the buttons. */}{!staff && step !== 2 && <Preview w={w} />}{staff && <p className="lead">Write down a problem someone reports by phone or in person.</p>}
     <ol className="progress" aria-hidden="true">{heads.map((h, i) => <li key={h} className={i < step ? "on" : ""} />)}</ol>
     {failed && <p className="err" role="alert">{w.offline} <button className="link" onClick={retry}>{w.retry}</button></p>}
     {kept && <div className="note blue row"><span>{w.draft}</span><button className="alt push" onClick={() => { saveDraft(null); setKept(null); setToken(newToken()); setPhotos([]); setVoice(null); setCategory(first ?? null); setDistrict(""); setCouncil(""); setPoint(null); setPlace(""); setDescription(""); go(first ? 2 : 1); }}>{w.startOver}</button></div>}

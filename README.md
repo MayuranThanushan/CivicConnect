@@ -111,6 +111,7 @@ They exist only on your computer. Local data is kept in `.local-data`; stop the 
 | `dev/` | Local stand-in for Supabase. Never used online |
 | `tests/`, `e2e/` | Database and server tests, browser journeys |
 | `docs/DEPLOY.md` | Putting it online, backups and restoring |
+| `docs/behance/` | Presentation boards, with the text to post beside them |
 
 Built with TypeScript, React, Leaflet with OpenStreetMap, and Postgres on Supabase. Place search by Nominatim, from OpenStreetMap. Icons from Lucide (ISC), typefaces Anek by Ek Type and Yaldevi by Mooniak (both OFL). District shapes from geoBoundaries, made from data © OpenStreetMap contributors (ODbL).
 

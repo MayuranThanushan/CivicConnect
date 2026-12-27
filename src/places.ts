@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { districtAt } from "./check.ts";
 import { rpc, type Council, type Places } from "./api.ts";
 import type { Language, Words } from "./i18n.ts";
 
@@ -25,8 +26,10 @@ export const nameOf = (places: Places | null, id: string, w: Words, lang: Langua
 
 export const metres = (a: Point, b: Point) => Math.hypot((a.lat - b.lat) * 111_320, (a.lng - b.lng) * 111_320 * Math.cos((b.lat * Math.PI) / 180));
 export const covers = (c: Council, p: Point) => metres(p, c) <= c.radius_km * 1000;
-/** A first guess from the pin: a town council if we are close to its centre, otherwise the nearest district's desk. */
+/** A first guess from the pin: a town council if we are close to its centre, otherwise the desk of the district it is in. */
 export function guess(places: Places, p: Point): Council | undefined {
+  const district = districtAt(p);
+  if (!district) return undefined;
   const near = places.councils.filter((c) => covers(c, p)).sort((a, b) => metres(p, a) - metres(p, b));
-  return near.find((c) => c.kind !== "desk" && metres(p, c) < 6000) ?? near.find((c) => c.kind === "desk");
+  return near.find((c) => c.kind !== "desk" && metres(p, c) < 6000) ?? places.councils.find((c) => c.kind === "desk" && c.district === district);
 }

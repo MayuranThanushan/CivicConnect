@@ -3,13 +3,13 @@ import { CATEGORIES, codeOf, rpc, type Category, type Spot } from "../api.ts";
 import { districtAt } from "../check.ts";
 import { Icon, Tile } from "../icons.tsx";
 import { metres, nameOf, placeName, usePlaces, type Point } from "../places.ts";
-import { agoIn, dayIn, Skeleton, Title, toast, useLoad } from "../ui.tsx";
-import { newToken, remember } from "./saved.ts";
+import { agoIn, dayIn, Safe, Skeleton, Title, toast, useLoad } from "../ui.tsx";
+import { mine, newToken, remember } from "./saved.ts";
 import type { Page } from "./Site.tsx";
 import { Road } from "./Track.tsx";
 
 const LiveMap = lazy(() => import("./LiveMap.tsx"));
-const OPEN = "#ff6a13", FIXED = "#128a60", SOME = 40;
+const OPEN = "#f86308", FIXED = "#128a60", SOME = 40;
 export const isLive = (s: Spot["status"]) => ["submitted", "assigned", "in_progress", "reopened"].includes(s);
 
 export function Explore({ w, lang, start }: Page & { start: string }) {
@@ -64,7 +64,7 @@ export function Explore({ w, lang, start }: Page & { start: string }) {
           <ul>{list.slice(0, most).map((s) => <li key={s.id}><button className="issue" data-id={s.id} onClick={() => { setPicked(s.id); setShow("map"); }}><Tile c={s.category} /><span><b>{w[s.category]}</b><span className="small mute">{nameOf(places, s.council, w, lang)}</span><span className="small mute at"><i style={{ background: isLive(s.status) ? OPEN : FIXED }} />{isLive(s.status) ? w.f_open : w.f_fixed} · {away(s)}</span></span></button></li>)}
             {list.length > most && <li><button className="alt wide" onClick={() => setMost(most + SOME)}>{w.more}</button></li>}</ul></>}
       </div></div>
-    <div className="canvas"><Suspense fallback={<span className="blank">{w.wait}</span>}><LiveMap marks={marks} selected={picked} onPick={(id) => { setPicked(id); setShow("map"); }} label={w.map_t} fit={key + again} group={w.found} panel here={here} onView={(ids) => setView((v) => (v?.join() === ids.join() ? v : ids))} /></Suspense>
+    <div className="canvas"><Safe w={w}><Suspense fallback={<span className="blank">{w.wait}</span>}><LiveMap marks={marks} selected={picked} onPick={(id) => { setPicked(id); setShow("map"); }} label={w.map_t} fit={key + again} group={w.found} panel here={here} onView={(ids) => setView((v) => (v?.join() === ids.join() ? v : ids))} /></Suspense></Safe>
       <button className="near-me" disabled={finding} onClick={nearMe}><Icon name="locate" /><span>{finding ? w.wait : w.nearMe}</span></button></div></div>;
 }
 
@@ -72,11 +72,13 @@ export function Explore({ w, lang, start }: Page & { start: string }) {
 function Picked({ s, w, lang, council, busy, onClose, onJoin }: Page & { s: Spot; council: string; busy: boolean; onClose: () => void; onJoin: () => void }) {
   const ago = agoIn(lang), live = isLive(s.status), late = live && new Date(s.due_at) < new Date(), back = useRef<HTMLButtonElement>(null);
   useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
+  // Already reported or joined from this phone: open that one instead of counting the same person twice.
+  const own = mine().find((r) => r.ref === s.ref);
   const next = live ? !late && w.fixBy.replace("{0}", dayIn(lang)(s.due_at)) : s.fixed_at && `${w.f_fixed} ${ago(s.fixed_at)}`;
   return <section className={`spot${live ? "" : " done"}`} aria-label={`${w[s.category]}, ${s.ref}`} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
     <div className="spot-top"><button ref={back} className="round" aria-label={w.back} onClick={onClose}><Icon name="left" /></button><b>{w[s.category]}</b><span className="nums small">{s.ref}</span></div>
     <p className="big">{s.status === "fix_submitted" ? w.e_fix_submitted : w[`b_${s.status}`]}</p><Road status={s.status} />
     <p><b>{council}</b><br />{w.filed} {ago(s.created_at)}{next && ` · ${next}`}{s.people > 1 && <><br />{w.people}: {s.people}</>}</p>
     {late && <p className="late-line"><b>{w.late}</b></p>}
-    <div className="row">{live && <button disabled={busy} onClick={onJoin}>{w.meToo}</button>}<a href={`#/track/${s.ref}`}>{w.follow}</a></div></section>;
+    <div className="row">{live && !own && <button disabled={busy} onClick={onJoin}>{w.meToo}</button>}<a href={own ? `#/t/${own.token}` : `#/track/${s.ref}`}>{w.follow}</a></div></section>;
 }

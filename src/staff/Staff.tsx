@@ -3,7 +3,7 @@ import { signedIn, signOut, staffRpc, type Profile } from "../api.ts";
 import { Icon, Logo, type IconName } from "../icons.tsx";
 import { usePlaces } from "../places.ts";
 import { Form } from "../public/Form.tsx";
-import { AlertsBell, Pop, Skeleton, ThemeButton, useLoad } from "../ui.tsx";
+import { AlertsBell, Offline, Pop, Skeleton, Skip, ThemeButton, useLoad } from "../ui.tsx";
 import { Dashboard } from "./Dashboard.tsx";
 import { Detail } from "./Detail.tsx";
 import { Finder } from "./Finder.tsx";
@@ -44,12 +44,13 @@ export default function Staff({ path }: { path: string }) {
     ...(boss ? [["people", "people", "Staff"] as const, ["notices", "notice", "Notices"] as const] : []), ...(role === "admin" ? [["settings", "gear", "Settings"] as const] : [])].map(([a, b, c]) => [a!, b as IconName, c!]);
   const links = all.map(([to, icon, name]) => <a key={to} href={`#/staff${to && `/${to}`}`} aria-current={page === to || (to === "list" && (page === "c" || (!leads && page === ""))) ? "page" : undefined}><Icon name={icon} /><span>{name}</span></a>);
   const menu = <><div className="top-line"><b>{me.data.name}</b><div className="small mute">{ROLES[role]}{me.data.department && `, ${departmentName(me.data.department)}`}<br />{me.data.council ? council(places, me.data.council) : "All councils"}</div></div><a href="#/"><Icon name="home" />Public site</a><a href="#/account"><Icon name="user" />My own complaints</a><button onClick={goOut}><Icon name="out" />Sign out</button></>;
-  return <div className="work">
-    <aside className={`side-nav${all.length < 2 ? " lone" : ""}`}><a className="brand" href="#/staff"><Logo />CivicConnect</a>
+  return <div className="work"><Skip label={w.skip} />
+    <aside aria-label="Menu" className={`side-nav${all.length < 2 ? " lone" : ""}`}><a className="brand" href="#/staff"><Logo />CivicConnect</a>
       <nav aria-label="Staff">{links}</nav>
-      <Pop label="Your account" className="who" up button={<><Face name={me.data.name} /><span><b>{me.data.name}</b>{me.data.council ? council(places, me.data.council) : "All councils"}</span></>}>{menu}</Pop></aside>
+      <Pop label="" className="who" up button={<><Face name={me.data.name} /><span><b>{me.data.name}</b> {me.data.council ? council(places, me.data.council) : "All councils"}</span></>}>{menu}</Pop></aside>
     <div><div className="over"><a className="brand" href="#/staff" aria-label="CivicConnect"><Logo /></a><button className="jump" onClick={() => setFinding(true)}><Icon name="search" /><span>Find a complaint or page</span><kbd>Ctrl K</kbd></button>
       <ThemeButton label="Dark mode" /><AlertsBell staff w={w} lang="en" /><span className="small-only"><Pop label="Account menu" button={<Icon name="user" />}>{menu}</Pop></span></div>
+      <Offline text={w.noSignal} />
       <main>{pages[page] ?? <p className="err" role="alert">{w.not_allowed}</p>}</main></div>
     {finding && <Finder pages={all} close={() => setFinding(false)} />}
   </div>;

@@ -36,6 +36,19 @@ It covers all 25 districts: 29 municipal councils, plus one desk per district fo
 - Only places in Sri Lanka: the map stops at the coast, a pin in the sea or abroad is refused, and phone numbers must be Sri Lankan
 - Names, emails, passwords, places, descriptions and photos are checked while typing, and the message sits beside the field
 - The database checks the important ones again, so they hold even if someone skips the page
+- Guests share 10 reports an hour per internet address and 300 a day per council. Someone signed in has 10 an hour of their own, so people on a busy mobile connection still get through
+- One account can add its name to a report once. Guests on one address can do it three times a day
+
+## Weak signal
+
+- After the first visit the site opens with no connection, and a report can be filled in
+- A report that cannot be sent waits on the phone and sends itself when the signal is back, as long as the page stays open
+- A closed page loses nothing: the answers and photos are kept for a day, and sending twice still makes one report
+- Photos are made smaller on a slow connection
+
+## For everyone
+
+Every page is checked against the WCAG 2.2 A and AA rules that a program can judge, in light and dark, and the public pages in all three languages (`e2e/access.spec.ts`). That does not replace trying the site with a screen reader and with real people.
 
 ## The look
 

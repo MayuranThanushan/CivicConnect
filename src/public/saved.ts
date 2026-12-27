@@ -8,8 +8,18 @@ export const remember = (r: Saved) => { try { localStorage.setItem(MINE, JSON.st
 export const newToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 export const forgetAll = () => { try { localStorage.removeItem(MINE); } catch { /* private mode */ } };
 
-/** An unfinished complaint, kept on this phone for a day so a closed tab loses nothing. Photos are not kept. */
-export type Draft = { at: number; step: number; category: Category | null; district: string; council: string; point: { lat: number; lng: number } | null; place: string; description: string };
-const DRAFT = "civicconnect.draft";
-export const draft = (): Draft | null => { try { const d = JSON.parse(localStorage.getItem(DRAFT) ?? "null"); return d && Date.now() - d.at < 86_400_000 ? d : null; } catch { return null; } };
-export const saveDraft = (d: Omit<Draft, "at"> | null) => { try { if (d) localStorage.setItem(DRAFT, JSON.stringify({ ...d, at: Date.now() })); else localStorage.removeItem(DRAFT); } catch { /* private mode */ } };
+/** An unfinished complaint, kept on this phone for a day so a closed tab loses nothing. Its key is kept too, so sending again after a lost answer still makes one report. */
+export type Draft = { at: number; token?: string; step: number; category: Category | null; district: string; council: string; point: { lat: number; lng: number } | null; place: string; description: string };
+const DRAFT = "civicconnect.draft", PHOTOS = "civicconnect.draft-photos";
+const clear = () => { try { localStorage.removeItem(DRAFT); localStorage.removeItem(PHOTOS); } catch { /* private mode */ } };
+export function draft(): (Draft & { photos: string[] }) | null {
+  try {
+    const d: Draft | null = JSON.parse(localStorage.getItem(DRAFT) ?? "null");
+    if (d && Date.now() - d.at < 86_400_000) return { ...d, photos: JSON.parse(localStorage.getItem(PHOTOS) ?? "[]") };
+  } catch { /* spoiled or private */ }
+  clear();
+  return null;
+}
+export const saveDraft = (d: Omit<Draft, "at"> | null) => { if (!d) return clear(); try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, at: Date.now() })); } catch { /* full or private */ } };
+/** Kept apart because they are large. Some phones close the page while the camera is open. */
+export const savePhotos = (list: string[]) => { try { localStorage.setItem(PHOTOS, JSON.stringify(list)); } catch { try { localStorage.removeItem(PHOTOS); } catch { /* private mode */ } } };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { codeOf, staffRpc, type Alerts, type ErrorCode, type Photo, type Priority } from "./api.ts";
 import type { Language, Words } from "./i18n.ts";
 import { Icon, Tile, type IconName } from "./icons.tsx";
@@ -15,6 +15,8 @@ export function useLoad<T>(load: () => Promise<T>, key: string) {
     catch (e) { if (turn === latest.current) setState((s) => ({ key, data: s.key === key ? s.data : undefined, error: codeOf(e) })); }
   }, [key]);
   useEffect(() => { void reload(); return () => { latest.current++; }; }, [reload]);
+  const lost = state.error === "offline";
+  useEffect(() => { if (!lost) return; const go = () => { void reload(); }; addEventListener("online", go); return () => removeEventListener("online", go); }, [lost, reload]);
   return { ...(state.key === key ? state : { key, data: undefined, error: undefined }), reload };
 }
 
@@ -39,8 +41,21 @@ export const agoIn = (lang: Language) => (iso: string) => {
 
 export function Title({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
+  // The browser tab and screen readers say which page this is.
+  useEffect(() => { document.title = `${(ref.current?.querySelector(".hidden") ?? ref.current)?.textContent} · CivicConnect`; });
   useEffect(() => { ref.current?.focus({ preventScroll: true }); }, []);
   return <h1 ref={ref} tabIndex={-1}>{children}</h1>;
+}
+/** For keyboards and screen readers: jumps over the menu. */
+export const Skip = ({ label }: { label: string }) => <button className="skip" onClick={() => { const m = document.querySelector("main"); if (m) { m.tabIndex = -1; m.focus(); } }}>{label}</button>;
+const online = (f: () => void) => { addEventListener("online", f); addEventListener("offline", f); return () => { removeEventListener("online", f); removeEventListener("offline", f); }; };
+/** Says so while the phone has no connection. */
+export function Offline({ text }: { text: string }) { const on = useSyncExternalStore(online, () => navigator.onLine); return <p className="offline" role="status">{!on && text}</p>; }
+/** If a part of the page fails to load, the rest stays and this offers to try again. */
+export class Safe extends Component<{ w: Words; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { const { w, children } = this.props; return this.state.failed ? <div className="broken" role="alert"><p>{w.notLoaded}</p><button type="button" onClick={() => location.reload()}>{w.retry}</button></div> : children; }
 }
 export const Skeleton = ({ label, rows = 3 }: { label: string; rows?: number }) => <div className="skel" role="status"><span className="hidden">{label}</span>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>;
 export const Blank = ({ icon, children }: { icon: IconName; children: ReactNode }) => <div className="blank"><Icon name={icon} />{children}</div>;
@@ -80,7 +95,7 @@ export function Pop({ label, button, className = "round", panel = "", up, onOpen
     addEventListener("pointerdown", away); addEventListener("keydown", key); addEventListener("hashchange", moved);
     return () => { removeEventListener("pointerdown", away); removeEventListener("keydown", key); removeEventListener("hashchange", moved); };
   }, [open]);
-  return <div className="pop" ref={box}><button ref={opener} type="button" className={className} aria-label={label} aria-expanded={open} aria-controls={id} onClick={() => { if (!open) onOpen?.(); setOpen(!open); }}>{button}</button>
+  return <div className="pop" ref={box}><button ref={opener} type="button" className={className} aria-label={label || undefined} aria-expanded={open} aria-controls={id} onClick={() => { if (!open) onOpen?.(); setOpen(!open); }}>{button}</button>
     {open && <div className={`pop-in ${panel}${up ? " up" : ""}`} id={id}>{children}</div>}</div>;
 }
 
@@ -89,7 +104,7 @@ export function AlertsBell({ staff, w, lang }: { staff: boolean; w: Words; lang:
   const { data, reload } = useLoad(() => staffRpc<Alerts>("my_alerts", { p_staff: staff }), String(staff)), [seen, setSeen] = useState(false), ago = agoIn(lang);
   useFresh(useCallback(() => { setSeen(false); void reload(); }, [reload]));
   const unread = seen ? 0 : data?.unread ?? 0;
-  return <Pop label={unread ? `${w.alerts} (${unread})` : w.alerts} panel="alerts" button={<><Icon name="bell" />{unread > 0 && <span className="badge">{unread > 99 ? "99+" : unread}</span>}</>} onOpen={() => { setSeen(true); if (data?.unread) void staffRpc("read_alerts", { p_staff: staff }).catch(() => {}); }}>
+  return <Pop label={unread ? `${unread > 99 ? "99+" : unread}, ${w.alerts}` : w.alerts} panel="alerts" button={<><Icon name="bell" />{unread > 0 && <span className="badge">{unread > 99 ? "99+" : unread}</span>}</>} onOpen={() => { setSeen(true); if (data?.unread) void staffRpc("read_alerts", { p_staff: staff }).catch(() => {}); }}>
     <div className="top-line"><b>{w.alerts}</b></div>{!data?.rows.length ? <Blank icon="bell">{w.noAlerts}</Blank> : <ul>{data.rows.map((a, i) => <li key={i}><a className={a.unread ? "new" : ""} href={staff ? `#/staff/c/${a.id}` : `#/t/${a.ref}`}><Tile c={a.category} small /><span><b>{staff && a.kind === "message" ? w.msgCitizen : w[`e_${a.kind}`]}</b><br /><span className="small mute">{w[a.category]} · {a.ref} · {ago(a.at)}</span></span></a></li>)}</ul>}</Pop>;
 }
 

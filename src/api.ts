@@ -49,8 +49,8 @@ export type StaffRow = { id: string; name: string; email: string | null; role: R
 
 const BASE: string = import.meta.env.VITE_SUPABASE_URL ?? "";
 const KEY: string = import.meta.env.VITE_SUPABASE_KEY ?? "";
-const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "not_found", "not_allowed", "changed", "two_step", "taken", "no_account"] as const;
-export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "weak" | "bigPhoto" | "smallPhoto" | "unknown";
+const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "guest_limit", "already", "not_found", "not_allowed", "changed", "two_step", "taken", "no_account"] as const;
+export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "slow_down" | "weak" | "bigPhoto" | "smallPhoto" | "unknown";
 export class ApiError extends Error { constructor(public code: ErrorCode) { super(code); } }
 export const codeOf = (e: unknown): ErrorCode => (e instanceof ApiError ? e.code : "unknown");
 
@@ -66,9 +66,12 @@ export function onSession(f: () => void) {
 }
 
 async function post(path: string, body: unknown, token?: string, method = "POST") {
+  const text = JSON.stringify(body);
   try {
     return await fetch(BASE + path, {
-      method, body: method === "POST" || method === "PUT" ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60_000),
+      method, body: method === "POST" || method === "PUT" ? text : undefined,
+      // A photo needs minutes on a weak signal. Anything else that takes this long is not coming.
+      signal: AbortSignal.timeout(text.length > 50_000 ? 240_000 : 45_000),
       headers: { "content-type": "application/json", apikey: KEY, ...(token ? { authorization: `Bearer ${token}` } : {}) },
     });
   } catch { throw new ApiError("offline"); }
@@ -76,7 +79,7 @@ async function post(path: string, body: unknown, token?: string, method = "POST"
 
 async function newSession(grant: string, body: unknown, failure: ErrorCode): Promise<Session> {
   const res = await post(`/auth/v1/token?grant_type=${grant}`, body);
-  if (res.status >= 500 || res.status === 429) throw new ApiError("unknown");
+  if (res.status >= 500 || res.status === 429) throw new ApiError(res.status === 429 ? "slow_down" : "unknown");
   if (!res.ok) { forget(); throw new ApiError(failure); }
   return keep(await res.json());
 }
@@ -90,7 +93,7 @@ function keep(d: Tokens): Session {
 export const signIn = (email: string, password: string) => newSession("password", { email, password }, "bad_login");
 const refused = async (res: Response) => {
   const why = await res.json().then((b) => b.error_code, () => "");
-  return new ApiError(why === "user_already_exists" ? "taken" : why === "weak_password" || why === "same_password" ? "weak" : why === "insufficient_aal" ? "two_step" : res.status === 429 ? "too_many" : "unknown");
+  return new ApiError(why === "user_already_exists" ? "taken" : why === "weak_password" || why === "same_password" ? "weak" : why === "insufficient_aal" ? "two_step" : res.status === 429 ? "slow_down" : "unknown");
 };
 const here = () => encodeURIComponent(location.origin + location.pathname);
 /** Returns true when the person is signed in at once, false when they must first open the link in their email. */

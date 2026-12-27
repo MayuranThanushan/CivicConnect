@@ -108,12 +108,16 @@ test("a neighbour sees the place and photo only after an officer accepts, and ne
   expect(await db.call("report_photo", { p_token: neighbour, p_photo: photo })).toBe(JPEG);
 });
 
-test("joining is refused for closed jobs and after ten an hour", async () => {
+test("joining is refused for closed jobs, and nobody can pretend to be a crowd", async () => {
   const { id } = await send(db);
-  const ip = { ip: "192.0.2.9" };
-  for (let i = 0; i < 10; i++) await db.call("join_report", { p_token: newToken(), p_issue: id }, ip);
-  await expect(db.call("join_report", { p_token: newToken(), p_issue: id }, ip)).rejects.toThrow("too_many");
-  await expect(db.call("create_report", report(), ip)).rejects.toThrow("too_many");
+  const ip = { ip: "192.0.2.9" }, add = (who: object) => db.call("join_report", { p_token: newToken(), p_issue: id }, who);
+  for (let i = 0; i < 3; i++) await add(ip);
+  await expect(add(ip)).rejects.toThrow("already");
+  await add({ ip: "192.0.2.10" });
+  await add({ userId: USERS.citizen });
+  await expect(add({ userId: USERS.citizen })).rejects.toThrow("already");
+  for (let i = 0; i < 7; i++) await db.call("create_report", report(), ip);
+  await expect(db.call("create_report", report(), ip)).rejects.toThrow("guest_limit");
   await db.call("reject_issue", { p_id: id, p_reason: "not_found" }, officer);
   await expect(join(id)).rejects.toThrow("changed");
 });

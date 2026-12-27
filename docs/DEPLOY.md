@@ -47,8 +47,9 @@ Until someone sets up two-step sign-in, anyone with their password could set it 
 - [ ] Open a private window: `#/staff` must ask for a password and then a code. A citizen account must be refused
 - [ ] Use **Take a call** as staff, and open the private link on another phone
 - [ ] Download the spreadsheet from the dashboard
+- [ ] On a phone, open the site, turn on flight mode and open it again: it must open and say there is no connection
 - [ ] Open `#/privacy` and check the contact address
-- [ ] In the SQL Editor run `select ip_hash is not null from app.reports where not exists (select 1 from app.issues i where i.id = issue_id and i.by_staff);`. It should say `true`. If not, the limit of 10 reports an hour per address is not working. Only the daily limits are.
+- [ ] In the SQL Editor run `select ip_hash is not null from app.reports where not exists (select 1 from app.issues i where i.id = issue_id and i.by_staff);`. It should say `true`. If not, the limits on guests per address are not working. Only the daily limits are.
 - [ ] Run `select jobname, active from cron.job;`. It should list `civicconnect-clock` and `civicconnect-tidy` as active
 - [ ] In the API settings, confirm that only the `public` schema is exposed, never `app`
 - [ ] Make a backup and restore it into a second free project (section 5)

@@ -1,17 +1,22 @@
 import { useEffect, useState } from "react";
 import { districtAt } from "./check.ts";
-import { rpc, type Council, type Places } from "./api.ts";
+import { codeOf, rpc, type Council, type Places } from "./api.ts";
 import type { Language, Words } from "./i18n.ts";
 
 export type Point = { lat: number; lng: number };
 let once: Promise<Places> | null = null;
+const STORE = "civicconnect.places";
+/** The names of councils hardly change. The last copy is kept on this phone, so the form still opens without a connection. */
+const load = () => rpc<Places>("get_places").then(
+  (p) => { try { localStorage.setItem(STORE, JSON.stringify(p)); } catch { /* full or private */ } return p; },
+  (e) => { once = null; let kept: Places | null = null; try { kept = JSON.parse(localStorage.getItem(STORE) ?? "null"); } catch { /* spoiled */ } if (kept?.councils?.length && codeOf(e) === "offline") return kept; throw e; });
 /** Districts, councils and categories. Loaded once and shared; null until they arrive. */
 export function usePlaces() {
   const [places, setPlaces] = useState<Places | null>(null), [failed, setFailed] = useState(false), [turn, setTurn] = useState(0);
   useEffect(() => {
     let on = true;
     setFailed(false);
-    once ??= rpc<Places>("get_places").catch((e) => { once = null; throw e; });
+    once ??= load();
     once.then((p) => { if (on) setPlaces(p); }, () => { if (on) setFailed(true); });
     return () => { on = false; };
   }, [turn]);

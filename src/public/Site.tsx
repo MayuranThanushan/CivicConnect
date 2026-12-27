@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { CATEGORIES, onSession, rpc, signedIn, signOut, type Account } from "../api.ts";
 import { Icon, Logo, type IconName } from "../icons.tsx";
 import { firstLanguage, LANGUAGES, words, type Language, type Words } from "../i18n.ts";
-import { AlertsBell, Pop, ThemeButton, Title } from "../ui.tsx";
+import { AlertsBell, Offline, Pop, Skip, ThemeButton, Title } from "../ui.tsx";
 import { MyAccount, NewPassword, Reset, SignIn, SignUp } from "./Account.tsx";
 import { Explore } from "./Explore.tsx";
 import { Form } from "./Form.tsx";
@@ -35,16 +35,18 @@ export function Site({ path }: { path: string }) {
   const tab = (to: string, icon: IconName, text: string, className = "") => <a href={`#${to}`} aria-current={at(to)} className={className}><Icon name={icon} />{text}</a>;
   const leave = () => { void signOut(); location.hash = "#/"; };
   return <>
+    <Skip label={w.skip} />
     <header className={`top${pages[name] ? "" : " on-pin"}`}><div className="bar">
       <a className="brand" href="#/" aria-label="CivicConnect"><Logo /><span>CivicConnect</span></a>
       <nav className="links" aria-label="Main"><a href="#/map" aria-current={at("/map")}>{w.nav_map}</a><a href="#/results" aria-current={at("/results")}>{w.nav_results}</a><a href="#/track" aria-current={at("/track")}>{w.trackGo}</a></nav>
-      <div className="seg langs" role="group" aria-label="Language">{LANGUAGES.map(([code, label]) => <button key={code} lang={code} aria-label={label} title={label} aria-pressed={code === lang} onClick={() => setLang(code)}>{SHORT[code]}</button>)}</div>
+      <div className="seg langs" role="group" aria-label="Language">{LANGUAGES.map(([code, label]) => <button key={code} lang={code} aria-label={code === "en" ? "EN, English" : label} title={label} aria-pressed={code === lang} onClick={() => setLang(code)}>{SHORT[code]}</button>)}</div>
       <ThemeButton label={w.dark} />
       {inside && <AlertsBell staff={false} w={w} lang={lang} />}
       {inside ? <span className="wide-only"><Pop label={w.account} button={<Icon name="user" />}>{me && <div className="top-line"><b>{me.name}</b><div className="small mute">{me.email}</div></div>}<a href="#/account"><Icon name="list" />{w.myComplaints}</a><a href="#/account/details"><Icon name="user" />{w.myDetails}</a>{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}<button onClick={leave}><Icon name="out" />{w.signOut}</button></Pop></span>
         : <a className="plain-link wide-only" href="#/login">{w.signIn}</a>}
       <a className="btn go wide-only" href="#/report">{w.nav_report}</a>
     </div></header>
+    <Offline text={w.noSignal} />
     <main className={pages[name] ? (name === "map" ? "full" : gate ? "gate" : NARROW.includes(name) ? "narrow" : "") : "front"}>{pages[name] ?? <Home {...page} />}</main>
     {name !== "map" && !gate && <footer className="foot"><div className="bar"><div><a className="brand" href="#/"><Logo />CivicConnect</a><p>{w.tagline}</p></div>
       <ul><li><a href="#/report">{w.nav_report}</a></li><li><a href="#/track">{w.nav_track}</a></li><li><a href="#/map">{w.nav_map}</a></li><li><a href="#/results">{w.nav_results}</a></li></ul>

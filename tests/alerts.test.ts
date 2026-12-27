@@ -117,7 +117,7 @@ test("a restored backup tells nobody, and a deleted account leaves nothing behin
 test("every alert is worded in every language and fits", () => {
   for (const [lang, all] of Object.entries(SAID)) for (const [kind, text] of Object.entries(all)) {
     expect(text.length, `${lang} ${kind}`).toBeLessThan(70);
-    expect(text.includes("{0}"), `${lang} ${kind}`).toBe(kind !== "note_reply");
+    expect(text.includes("{0}"), `${lang} ${kind}`).toBe(!["note_reply", "area_new", "area_fixed", "collection"].includes(kind));
     expect(text).toMatch(lang === "si" ? /[\u0D80-\u0DFF]/ : lang === "ta" ? /[\u0B80-\u0BFF]/ : /[a-z]/);
   }
   expect(Object.keys(STOP)).toEqual(["en", "si", "ta"]);

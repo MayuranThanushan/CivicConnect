@@ -4,9 +4,9 @@ import { gunzipSync, gzipSync } from "node:zlib";
 
 export type Query = (sql: string, params?: unknown[]) => Promise<Record<string, any>[]>;
 // Parents before children, so everything can be put back in this order.
-const TABLES = ["settings", "holidays", "districts", "councils", "departments", "categories", "citizens", "staff", "issues", "reports", "photos", "messages", "events", "notices", "alerts_read", "notes"];
+const TABLES = ["settings", "holidays", "districts", "councils", "departments", "categories", "citizens", "staff", "issues", "reports", "photos", "messages", "events", "notices", "alerts_read", "notes", "rounds", "storms", "voices"];
 // Who wants alerts belongs to sign-in accounts, which are not in a backup either.
-const LEFT_OUT = ["contact", "outbox", "push"];
+const LEFT_OUT = ["contact", "outbox", "push", "follows"];
 const MAGIC = Buffer.from("CIVIC1");
 
 export async function dump(query: Query): Promise<string[]> {
@@ -17,7 +17,8 @@ export async function dump(query: Query): Promise<string[]> {
     // Scrambled network addresses are left out: we promise to keep them for one day only.
     const lines: string[] = [];
     for (const table of TABLES) {
-      if (table !== "photos") { for (const r of await query(`select (to_jsonb(t) - 'ip_hash')::text as line from app.${table} t`)) lines.push(`${table} ${r.line}`); continue; }
+      // A report that was joined to another comes after that one, so it finds it when it is put back.
+      if (table !== "photos") { for (const r of await query(`select (to_jsonb(t) - 'ip_hash')::text as line from app.${table} t${table === "issues" ? " order by merged_into nulls first" : ""}`)) lines.push(`${table} ${r.line}`); continue; }
       for (let last = "00000000-0000-0000-0000-000000000000"; ;) {
         const rows = await query("select id, row_to_json(t)::text as line from app.photos t where id > $1 order by id limit 40", [last]);
         if (rows.length === 0) break;

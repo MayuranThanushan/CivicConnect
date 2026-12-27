@@ -7,7 +7,7 @@ async function clean(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
   expect.soft(violations.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => `${n.target} ${n.failureSummary?.split("\n")[1]?.trim()}`).join(" | ")}`), where).toEqual([]);
 }
-const OPEN = ["/", "/report", "/report/garbage_missed", "/track", "/track/CMB-902", "/map", "/results", "/results/cmb", "/ask", "/news", "/login", "/register", "/reset", "/privacy"];
+const OPEN = ["/", "/report", "/report/garbage_missed", "/track", "/track/CMB-902", "/map", "/results", "/results/cmb", "/street", "/ask", "/news", "/login", "/register", "/reset", "/privacy"];
 
 for (const [lang, scheme, width] of [["en", "light", 1280], ["en", "dark", 390], ["si", "light", 390], ["ta", "dark", 1280]] as const) {
   test(`public pages can be used by everyone: ${lang}, ${scheme}`, async ({ page }) => {
@@ -21,6 +21,10 @@ for (const [lang, scheme, width] of [["en", "light", 1280], ["en", "dark", 390],
       await expect(page.locator(".skel")).toHaveCount(0);
       await clean(page, path);
     }
+    await page.evaluate(() => localStorage.setItem("civicconnect.street", JSON.stringify({ name: "Kirulapone Avenue", council: "cmb", lat: 6.88, lng: 79.875, radius: 2000, area: "Kirulapone" })));
+    await page.goto("/#/street"); await page.reload();
+    await expect(page.locator(".street-top")).toBeVisible();
+    await clean(page, "a chosen street");
   });
 }
 test("a citizen's own pages can be used by everyone", async ({ page }) => {

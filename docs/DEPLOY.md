@@ -46,18 +46,20 @@ Until someone sets up two-step sign-in, anyone with their password could set it 
 - [ ] Register a citizen account, and reset its password from the email
 - [ ] Open a private window: `#/staff` must ask for a password and then a code. A citizen account must be refused
 - [ ] Use **Take a call** as staff, and open the private link on another phone
+- [ ] Record a voice message on an iPhone and on an Android phone, and listen to it as staff
+- [ ] As a manager, enter a collection day under **Notices** and find it under **My street**
 - [ ] Download the spreadsheet from the dashboard
 - [ ] On a phone, open the site, turn on flight mode and open it again: it must open and say there is no connection
 - [ ] Open `#/privacy` and check the contact address
 - [ ] In the SQL Editor run `select ip_hash is not null from app.reports where not exists (select 1 from app.issues i where i.id = issue_id and i.by_staff);`. It should say `true`. If not, the limits on guests per address are not working. Only the daily limits are.
-- [ ] Run `select jobname, active from cron.job;`. It should list `civicconnect-clock` and `civicconnect-tidy` as active
+- [ ] Run `select jobname, active from cron.job;`. It should list `civicconnect-clock`, `civicconnect-tidy` and `civicconnect-remind` as active
 - [ ] In the API settings, confirm that only the `public` schema is exposed, never `app`
 - [ ] Make a backup and restore it into a second free project (section 5)
 
 **Clear the practice complaints before launch.** This deletes every complaint, so use it only before the first real one:
 
 ```sql
-truncate app.notes, app.events, app.messages, app.photos, app.reports, app.issues;
+truncate app.notes, app.voices, app.events, app.messages, app.photos, app.reports, app.issues;
 ```
 
 ## Email, text and phone alerts (optional)
@@ -117,13 +119,14 @@ declare j uuid;
 begin
   select id into strict j from app.issues where ref = 'CMB-1234';
   delete from app.photos where issue_id = j;
-  delete from app.messages where issue_id = j;
+  delete from app.voices where issue_id = j;
+  delete from app.messages where issue_id = j or (internal and body like 'CMB-1234, %');
   update app.reports set user_id = null, token_hash = app.hash(gen_random_uuid()::text || gen_random_uuid()::text) where issue_id = j;
   update app.issues set place = '', description = '', lat = round(lat::numeric, 2), lng = round(lng::numeric, 2), erased_at = now() where id = j;
 end $$;
 ```
 
-The count and dates stay; the photo, words, messages, private link and exact place go. Older backups still hold them until deleted.
+The count and dates stay; the photo, words, messages, private link and exact place go. Older backups still hold them until deleted. If the complaint had been joined to another one, the person's link still opens that job, without anything they wrote.
 
 ## Before real people use it
 

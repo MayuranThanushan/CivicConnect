@@ -5,7 +5,7 @@ import { placeName, searchPlace, type Found, type Point } from "../places.ts";
 import type { Page } from "./Site.tsx";
 
 /** Finds a place by name. Towns we know appear while typing, also without a connection. Streets and landmarks come after pressing Search. */
-export function PlaceSearch({ w, lang, places, onLook, onPin }: Page & { places: Places | null; onLook: (p: Point & { zoom: number }) => void; onPin: (p: Point, name: string) => void }) {
+export function PlaceSearch({ w, lang, places, onLook, onPin }: Page & { places: Places | null; onLook: (p: Point & { zoom: number }, name: string) => void; onPin: (p: Point, name: string) => void }) {
   const [text, setText] = useState(""), [found, setFound] = useState<Found[] | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   const word = text.trim().toLowerCase();
   const towns: Found[] = word.length < 2 || found ? [] : (places?.councils ?? []).filter((c) => c.kind !== "desk" && [c.name, c.name_si, c.name_ta].some((n) => n?.toLowerCase().startsWith(word))).slice(0, 4)
@@ -19,7 +19,7 @@ export function PlaceSearch({ w, lang, places, onLook, onPin }: Page & { places:
   }
   function choose(f: Found) {
     setText(f.name); setFound([]); setProblem("");
-    if (f.wide) onLook({ lat: f.lat, lng: f.lng, zoom: 15 }); else onPin({ lat: f.lat, lng: f.lng }, f.name);
+    if (f.wide) onLook({ lat: f.lat, lng: f.lng, zoom: 15 }, f.name); else onPin({ lat: f.lat, lng: f.lng }, f.name);
   }
   const list = found ?? towns;
   return <form className="place-search" role="search" onSubmit={go}><div className="joined"><Icon name="search" /><input type="search" aria-label={w.findPlace} placeholder={w.findPlace} value={text} maxLength={80} enterKeyHint="search" autoComplete="off" onChange={(e) => { setText(e.target.value); setFound(null); setProblem(""); }} /><button disabled={busy}>{busy ? "…" : w.findGo}</button></div>

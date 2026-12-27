@@ -115,7 +115,7 @@ export function AlertsBell({ staff, w, lang }: { staff: boolean; w: Words; lang:
     {may === "default" && <div className="ask-me"><button className="alt wide" onClick={() => void Notification.requestPermission().then(setMay)}><Icon name="bell" />{w.notifyOn}</button><p className="small mute">{w.notifyHelp}</p></div>}</Pop>;
 }
 type Alert = Alerts["rows"][number];
-const goes = (a: Alert, staff: boolean) => a.kind === "note_new" ? "#/staff/notes" : a.kind === "note_reply" ? "#/ask" : a.kind === "notice" ? "#/news" : staff ? `#/staff/c/${a.id}` : `#/t/${a.ref}`;
+const goes = (a: Alert, staff: boolean) => a.kind === "note_new" ? "#/staff/notes" : a.kind === "note_reply" ? "#/ask" : a.kind === "notice" ? "#/news" : a.kind.startsWith("area_") ? `#/track/${a.ref}` : staff ? `#/staff/c/${a.id}` : `#/t/${a.ref}`;
 const TOLD = "civicconnect.told";
 /** One note on the phone for the newest alert it has not been told about, and only while the page is out of sight. */
 function tellPhone(rows: Alert[], w: Words) {

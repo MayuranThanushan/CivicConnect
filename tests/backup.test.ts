@@ -12,6 +12,9 @@ test("a backup restores everything into an empty database, and work carries on",
   const made = await send(from, { p_place: "වැල්ලවත්ත \"දුම්රිය\"\n1", p_description: "line one\nline two" });
   await from.call("assign_issue", { p_id: made.id, p_department: "waste" }, officer);
   await from.pg.query("update app.reports set ip_hash = 'secret-address'");
+  // Joined to a report that was stored after it: putting it back must not depend on that order.
+  const [early, late] = [await send(from, { p_category: "cemetery", p_place: "Gate one" }), await send(from, { p_category: "cemetery", p_place: "Gate two" })];
+  await from.call("group_issues", { p_into: late.id, p_ids: [early.id] }, officer);
   const lines = await dump(on(from)), file = seal(lines, PASSWORD);
   expect(lines.join()).not.toContain("secret-address");
   expect(file.includes("line one")).toBe(false);
@@ -21,6 +24,7 @@ test("a backup restores everything into an empty database, and work carries on",
   expect(seen).toEqual(await from.call("track_report", { p_token: made.token }));
   expect(await to.call("report_photo", { p_token: made.token, p_photo: seen.photos[0].id })).toBe(JPEG);
   await to.call("start_issue", { p_id: made.id }, officer);
+  expect((await to.call("check_ref", { p_ref: early.ref })).ref).toBe(late.ref);
   expect((await send(to)).ref).not.toBe(made.ref);
   expect((await dump(on(to))).length).toBeGreaterThan((await dump(on(from))).length);
 

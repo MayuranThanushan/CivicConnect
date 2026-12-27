@@ -83,7 +83,7 @@ export function MyAccount({ w, lang, me, part }: Page & { me: Account | null; pa
   useFresh(reload);
   const link = (to: string, icon: IconName, text: string, n?: number) => <a href={`#/account${to}`} aria-current={part === to.slice(1) ? "page" : undefined}><Icon name={icon} />{text}{n ? <span className="count">{n}</span> : null}</a>;
   return <div className="me"><aside><p className="hi">{me ? w.hi.replace("{0}", me.name.split(" ")[0]!) : "\u00a0"}</p>
-    <nav aria-label={w.account}>{link("", "list", w.myComplaints, list?.filter((r) => !FINISHED.includes(r.status)).length)}<a href="#/ask"><Icon name="talk" />{w.nav_ask}</a>{link("/details", "user", w.myDetails)}{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}
+    <nav aria-label={w.account}>{link("", "list", w.myComplaints, list?.filter((r) => !FINISHED.includes(r.status)).length)}<a href="#/street"><Icon name="pin" />{w.nav_street}</a><a href="#/ask"><Icon name="talk" />{w.nav_ask}</a>{link("/details", "user", w.myDetails)}{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}
       <button type="button" onClick={() => { void signOut(); location.hash = "#/"; }}><Icon name="out" />{w.signOut}</button></nav></aside>
     <div>{part === "details" ? <Details w={w} lang={lang} staff={Boolean(me?.staff)} /> : <Reports w={w} lang={lang} list={list} error={error} reload={reload} />}</div></div>;
 }

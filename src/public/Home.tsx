@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { CATEGORIES, NOTE_KINDS, rpc, type Notice, type Overview, type Spot } from "../api.ts";
 import { Island } from "../charts.tsx";
 import { reference } from "../check.ts";
@@ -8,9 +8,11 @@ import { Board } from "../sign.tsx";
 import { dateIn, dayIn, Title, useLoad } from "../ui.tsx";
 import { Live } from "./Live.tsx";
 import { isLive } from "./rank.ts";
+import { myStreet } from "./saved.ts";
 import type { Page } from "./Site.tsx";
+import { EMERGENCY, StormWatch } from "./StormWatch.tsx";
 
-const EMERGENCY = [["119", "em_police"], ["1990", "em_ambulance"], ["110", "em_fire"], ["117", "em_disaster"]] as const;
+const StreetNow = lazy(() => import("./Street.tsx").then((m) => ({ default: m.StreetNow })));
 const SEEN = [["h_1", "road_damage"], ["h_2", "street_light"], ["h_3", "drain_blocked"], ["h_4", "footpath"]] as const;
 
 /** Goes through the four problems once, slowly enough to read, and rests on the first. Waits while someone points at it, and a dot chooses one for good. */
@@ -29,7 +31,9 @@ export function Home({ w, lang }: Page) {
   const { places } = usePlaces(), date = dateIn(lang), day = dayIn(lang), { at, choose, hold } = useTurn();
   const all = useLoad(() => rpc<Overview>("public_overview"), "overview").data, spots = useLoad(() => rpc<Spot[]>("public_issues"), "spots").data, notices = useLoad(() => rpc<Notice[]>("get_notices"), "notices").data;
   const names = Object.fromEntries(places?.districts.map((d) => [d.id, placeName(d, lang)]) ?? []);
+  const [street] = useState(myStreet), ask = <><h2>{w.street_t}</h2><p>{w.street_p}</p><a className="btn bigger" href="#/street">{w.street_go}<Icon name="right" /></a></>;
   return <>
+    <StormWatch w={w} lang={lang} />
     <section className="hero"><div className="wrap">
       <Title><span className="hidden">{w.h_1} {w.h_rest}</span><span aria-hidden="true"><span className="turn">{SEEN.map(([k], i) => <span key={k} className={i === at ? "on" : ""}>{w[k]}</span>)}</span>{w.h_rest}</span></Title>
       <div className="low"><div className="say"><p className="lead">{w.hero_p}</p>
@@ -44,6 +48,8 @@ export function Home({ w, lang }: Page) {
 
     <section className="wrap"><h2>{w.cats_t}</h2>
       <ul className="cats">{COMMON.map((c) => <li key={c}><a href={`#/report/${c}`}><Icon name={c} />{w[c]}</a></li>)}<li><a className="every" href="#/report">{w.allProblems.replace("{0}", String(CATEGORIES.length))}<Icon name="right" /></a></li></ul></section>
+
+    <section className="wrap"><div className="my-street"><div>{street ? <Suspense fallback={<h2>{street.name}</h2>}><StreetNow w={w} lang={lang} spot={street} /></Suspense> : ask}</div><Icon name="truck" /></div></section>
 
     <section className="wrap"><h2>{w.how_t}</h2>
       <ol className="ways">

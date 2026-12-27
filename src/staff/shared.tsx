@@ -8,7 +8,7 @@ export const date = dateIn("en");
 export const BLOCKED = [["materials", "Waiting for materials"], ["vehicle", "No vehicle"], ["access", "Cannot reach the place"], ["weather", "Bad weather"], ["other_agency", "Waiting for another agency"]];
 export const LOG: Record<EventKind, string> = { submitted: "Complaint received", assigned: "Assigned", started: "Work started", blocked: "Delayed", fix_submitted: "Submitted as fixed", confirmed: "Fix confirmed", reopened: "Reopened: not fixed", rejected: "Not accepted",
   photo_removed: "Photo removed", overdue: "Late", joined: "Another citizen reported this", others_confirmed: "Another citizen says it is fixed", auto_closed: "Closed after 7 days without an answer", auto_confirmed: "Closed after 7 days, with a citizen's yes",
-  priority: "Priority changed", transferred: "Moved to another council", photo_added: "Photo added by the citizen" };
+  priority: "Priority changed", transferred: "Moved to another council", photo_added: "Photo added by the citizen", merged: "Joined to another job", grouped: "Another report joined", voice_added: "Voice message added by the citizen", voice_removed: "Voice message removed" };
 // Drafts: have native speakers check the Sinhala and Tamil.
 export const REPLIES: [string, string[]][] = [
   ["English", ["Thank you for telling us. We are checking it now.", "Could you describe the exact place a little more?", "Our team will visit this week.", "Sorry for the delay. We will finish this as soon as we can."]],

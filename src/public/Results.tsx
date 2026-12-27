@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { rpc, type Overview } from "../api.ts";
 import { Bars, Island, Trend } from "../charts.tsx";
 import { Icon, Tile } from "../icons.tsx";
@@ -7,6 +7,7 @@ import { agoIn, dayIn, Skeleton, Title, useLoad } from "../ui.tsx";
 import { ranked, FEW, share, type Order } from "./rank.ts";
 import type { Page } from "./Site.tsx";
 
+const MonthCard = lazy(() => import("./MonthCard.tsx"));
 /** The country, a district or one council, named in the address so that it can be shared: #/results/kandy or #/results/cmb */
 export default function Results({ w, lang, start }: Page & { start: string }) {
   const { places } = usePlaces(), [by, setBy] = useState<Order>("most"), [all, setAll] = useState(false), ago = agoIn(lang);
@@ -32,6 +33,7 @@ export default function Results({ w, lang, start }: Page & { start: string }) {
     </div><Island values={Object.fromEntries(country?.districts.map((x) => [x.id, x.received]) ?? [])} names={names} label={w.byDistrict} selected={district} onPick={(id) => go(id === district && !council ? "" : id)} ramp={w.k_received} /></section>
     {d && d.received > 0 && <>
       {now > 0 && <section className="boast"><p>{boast}</p><div className="row"><a className="btn bigger" href={`#/ask/thanks${council ? `,${council.id}` : ""}`}><Icon name="thanks" />{w.sayThanks}</a><a className="btn line bigger" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${place}: ${of(d.fixed, d.received, w.ofFixed)} ${boast} ${link}`)}`}><Icon name="share" />{w.share}</a></div></section>}
+      {council && <Suspense><MonthCard key={council.id} w={w} lang={lang} council={council.id} name={place} /></Suspense>}
       <div className="split even">
         <section className="card"><h2>{w.byTeam}</h2><p className="mute">{w.byTeam_p}</p><ul className="teams">{d.departments.map((t) => <li key={t.id}><span className="name"><b>{w[`d_${t.id}`]}</b><span>{of(t.fixed, t.received, w.ofAll)}</span></span><span className="track"><span style={{ width: `${(t.fixed / t.received) * 100}%` }} /></span>
           <span className="small mute">{[t.days !== null && `${w.k_days}: ${t.days}`, t.working > 0 && `${w.r_working}: ${t.working}`].filter(Boolean).join(" · ")}</span></li>)}</ul></section>

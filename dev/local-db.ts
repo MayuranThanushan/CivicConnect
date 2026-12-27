@@ -52,7 +52,7 @@ async function prepare(pg: PGlite, sample: boolean) {
   for (const file of MIGRATIONS.filter((f) => !done.includes(f))) todo += `${sql(`migrations/${file}`)} insert into auth.applied values ('${file}');`;
   if (!started) todo += sql("places.sql") + PEOPLE + (sample ? readFileSync(new URL("./sample.sql", import.meta.url), "utf8") : "");
   // Kept apart, so a database made before these existed gets them too.
-  if (sample) for (const file of ["sample-more.sql", "names.sql", "dates.sql", "sample-notes.sql"].filter((f) => !done.includes(f))) todo += `${readFileSync(new URL(`./${file}`, import.meta.url), "utf8")} insert into auth.applied values ('${file}');`;
+  if (sample) for (const file of ["sample-more.sql", "names.sql", "dates.sql", "sample-notes.sql", "sample-rounds.sql"].filter((f) => !done.includes(f))) todo += `${readFileSync(new URL(`./${file}`, import.meta.url), "utf8")} insert into auth.applied values ('${file}');`;
   if (todo) await pg.exec(`begin;${todo};commit;`);
 }
 

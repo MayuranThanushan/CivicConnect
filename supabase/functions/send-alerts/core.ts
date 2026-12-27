@@ -6,7 +6,7 @@ export type Rpc = (name: string, args: object) => Promise<any>;
 export type Keys = { site: string; emailKey: string; emailFrom: string; smsUrl: string; smsUser: string; smsKey: string; smsSender: string; pushKey: string };
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal; redirect?: "error" }) => Promise<{ ok: boolean; status: number }>;
 
-const linkOf = (site: string, d: Due) => `${site.replace(/\/$/, "")}/#${d.kind === "note_reply" ? "/ask" : `/t/${d.ref}`}`;
+const linkOf = (site: string, d: Due) => `${site.replace(/\/$/, "")}/#${d.kind === "note_reply" ? "/ask" : d.ref ? `/t/${d.ref}` : "/street"}`;
 const code = (b: ArrayBuffer | Uint8Array | string) => btoa(String.fromCharCode(...(typeof b === "string" ? new TextEncoder().encode(b) : new Uint8Array(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const plain = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 

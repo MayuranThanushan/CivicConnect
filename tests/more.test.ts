@@ -123,5 +123,6 @@ test("notices: managers write for their own council, administrators for everyone
 test("the practice data loads", async () => {
   const s = await createLocalDb({ sample: true });
   expect((await s.call("public_overview")).received).toBeGreaterThan(150);
+  expect((await s.pg.query("select 1 from app.issues where fixed_at < created_at or closed_at < fixed_at")).rows).toHaveLength(0);
   await s.pg.close();
 }, 60_000);

@@ -64,7 +64,7 @@ export function Dashboard({ me, places, leave }: { me: Profile; places: Places |
         <section className="card"><h2>By department</h2><Table first="Department" rows={d.departments.map((r) => ({ ...r, name: departmentName(r.id) }))} /></section></div>
 
       {d.councils.length > 1 && <div className={x.districts && !where ? "thirds" : ""}><section className="card"><h2>By council</h2><Table first="Council" rows={d.councils.slice(0, every ? undefined : 12).map((r) => ({ ...r, name: council(places, r.id) }))} />{!every && d.councils.length > 12 && <button className="alt after" onClick={() => setEvery(true)}>Show all {d.councils.length}</button>}</section>
-        {x.districts && !where && <section className="card"><h2>Open now, by district</h2><Island ramp values={Object.fromEntries(x.districts.map((r) => [r.id, r.open]))} names={Object.fromEntries(places?.districts.map((r) => [r.id, r.name]) ?? [])} label="Open complaints by district. The table by council has the numbers." /></section>}</div>}
+        {x.districts && !where && <section className="card"><h2>Open now, by district</h2><Island ramp="Open" values={Object.fromEntries(x.districts.map((r) => [r.id, r.open]))} names={Object.fromEntries(places?.districts.map((r) => [r.id, r.name]) ?? [])} label="Open complaints by district. The table by council has the numbers." /></section>}</div>}
     </>}
   </>;
 }

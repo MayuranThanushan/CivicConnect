@@ -37,7 +37,7 @@ export function Bars({ rows }: { rows: { name: string; n: number; key?: Category
 }
 
 /** Sri Lanka by district. A darker (or, at night, brighter) district has more. The same choice is always available as a list, for people without a mouse. */
-export function Island({ values, names, label, selected, onPick, points = [], ramp }: { values: Record<string, number>; names: Record<string, string>; label: string; selected?: string; onPick?: (id: string) => void; points?: { lat: number; lng: number }[]; ramp?: boolean }) {
+export function Island({ values, names, label, selected, onPick, points = [], ramp }: { values: Record<string, number>; names: Record<string, string>; label: string; selected?: string; onPick?: (id: string) => void; points?: { lat: number; lng: number }[]; ramp?: string }) {
   const [over, setOver] = useState<{ id: string; x: number; y: number } | null>(null), most = Math.max(1, ...Object.values(values));
   const move = (id: string) => (e: PointerEvent<SVGPathElement>) => { const box = e.currentTarget.ownerSVGElement!.getBoundingClientRect(); setOver({ id, x: e.clientX - box.left, y: e.clientY - box.top }); };
   // The square root keeps one busy district from making all others look empty.
@@ -46,5 +46,5 @@ export function Island({ values, names, label, selected, onPick, points = [], ra
     {selected && SHAPES[selected] && <path d={SHAPES[selected]} className="on" fillOpacity="0" pointerEvents="none" />}
     {points.map((p, i) => { const { x, y } = project(p); return <circle key={i} cx={x} cy={y} r="1.900" style={{ animationDelay: `${(i % 9) * 0.35}s` }} />; })}
   </svg>{over && <div className="tip" style={{ left: over.x, top: over.y }}>{names[over.id] ?? over.id} · <b>{values[over.id] ?? 0}</b></div>}
-    {ramp && <div className="ramp"><span>0</span><i /><span>{most}</span></div>}</div>;
+    {ramp && <div className="ramp"><span>{ramp}: 0</span><i /><span>{most}</span></div>}</div>;
 }

@@ -1,40 +1,82 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORIES, codeOf, rpc, type Category, type Spot } from "../api.ts";
-import { Tile } from "../icons.tsx";
-import { nameOf, placeName, usePlaces } from "../places.ts";
-import { agoIn, Blank, Skeleton, Title, toast, useLoad } from "../ui.tsx";
+import { districtAt } from "../check.ts";
+import { Icon, Tile } from "../icons.tsx";
+import { metres, nameOf, placeName, usePlaces, type Point } from "../places.ts";
+import { agoIn, dayIn, Skeleton, Title, toast, useLoad } from "../ui.tsx";
 import { newToken, remember } from "./saved.ts";
 import type { Page } from "./Site.tsx";
+import { Road } from "./Track.tsx";
 
 const LiveMap = lazy(() => import("./LiveMap.tsx"));
-const OPEN = "#ff6a13", FIXED = "#128a60";
+const OPEN = "#ff6a13", FIXED = "#128a60", SOME = 40;
 export const isLive = (s: Spot["status"]) => ["submitted", "assigned", "in_progress", "reopened"].includes(s);
 
 export function Explore({ w, lang, start }: Page & { start: string }) {
-  const { places } = usePlaces(), ago = agoIn(lang);
-  const [district, setDistrict] = useState(start), [category, setCategory] = useState(""), [state, setState] = useState(""), [picked, setPicked] = useState<string | null>(null), [show, setShow] = useState("map"), [busy, setBusy] = useState(false);
+  const { places } = usePlaces(), ago = agoIn(lang), body = useRef<HTMLDivElement>(null);
+  const [district, setDistrict] = useState(start), [category, setCategory] = useState(""), [state, setState] = useState("");
+  const [picked, setPicked] = useState<string | null>(null), [show, setShow] = useState("map"), [busy, setBusy] = useState(false), [here, setHere] = useState<Point | null>(null), [finding, setFinding] = useState(false);
+  // Which reports the map shows now (null until it says), how many are listed, and how often "show everything" was pressed.
+  const [view, setView] = useState<string[] | null>(null), [most, setMost] = useState(SOME), [again, setAgain] = useState(0);
   const args = { p_district: district || null, p_category: category || null, p_state: state || null }, key = JSON.stringify(args);
   const { data, error, reload } = useLoad(() => rpc<Spot[]>("public_issues", args), key);
-  const marks = useMemo(() => (data ?? []).map((s) => ({ id: s.id, lat: s.lat, lng: s.lng, colour: isLive(s.status) ? OPEN : FIXED, size: Math.min(13, 6 + s.people), title: `${w[s.category]}, ${s.ref}` })), [data, w]);
+  const marks = useMemo(() => (data ?? []).map((s) => ({ id: s.id, lat: s.lat, lng: s.lng, colour: isLive(s.status) ? OPEN : FIXED, size: Math.min(13, 7 + s.people), title: `${w[s.category]}, ${s.ref}` })), [data, w]);
+  const one = data?.find((s) => s.id === picked);
+  const list = useMemo(() => {
+    const seen = view && new Set(view), rows = (data ?? []).filter((s) => !seen || seen.has(s.id));
+    return here ? rows.sort((a, b) => metres(here, a) - metres(here, b)) : rows;
+  }, [data, view, here]);
+
+  const filter = (set: (v: string) => void) => (v: string) => { set(v); setPicked(null); setView(null); setMost(SOME); };
+  function close() { const id = picked; setPicked(null); requestAnimationFrame(() => body.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus()); }
+  function nearMe() {
+    const bad = () => { setFinding(false); toast(w.noPlace); };
+    if (!navigator.geolocation) return bad();
+    setFinding(true);
+    navigator.geolocation.getCurrentPosition(({ coords: c }) => {
+      const p = { lat: c.latitude, lng: c.longitude };
+      setFinding(false);
+      if (!districtAt(p)) return toast(w.farAway);
+      setPicked(null); setHere(p);
+    }, bad, { timeout: 15_000 });
+  }
   async function join(s: Spot) {
     setBusy(true);
     const token = newToken();
     try { const r = await rpc<{ ref: string; category: Category }>("join_report", { p_token: token, p_issue: s.id }); remember({ token, ...r }); toast(w.sent.replace("{0}", r.ref)); location.hash = `#/t/${token}`; }
     catch (e) { toast(w[codeOf(e)]); setBusy(false); void reload(); }
   }
-  // The chosen one comes first, so it is in view after pressing a dot.
-  const list = data && [...data].sort((a, b) => Number(b.id === picked) - Number(a.id === picked)).slice(0, 60);
-  return <div className="explore" data-show={show}><div className="side"><div><Title>{w.map_t}</Title><p className="small mute after">{w.map_p}</p></div>
-    <div className="seg" role="group" aria-label={w.state}>{[["", w.all], ["open", w.f_open], ["fixed", w.f_fixed]].map(([k, n]) => <button key={k} aria-pressed={state === k} onClick={() => setState(k!)}>{n}</button>)}</div>
-    <div className="two-fields"><div><label htmlFor="x-district">{w.district}</label><select id="x-district" value={district} onChange={(e) => setDistrict(e.target.value)}><option value="">{w.all}</option>{places?.districts.map((d) => <option key={d.id} value={d.id}>{placeName(d, lang)}</option>)}</select></div>
-      <div><label htmlFor="x-category">{w.problem}</label><select id="x-category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">{w.all}</option>{CATEGORIES.map((c) => <option key={c} value={c}>{w[c]}</option>)}</select></div></div>
-    <div className="row"><b className="nums" role="status">{data && w.found.replace("{0}", String(data.length))}</b><button className="alt only-small push" onClick={() => setShow(show === "map" ? "list" : "map")}>{show === "map" ? w.asList : w.asMap}</button></div>
-    {error && <p className="err" role="alert">{w[error]} <button className="link" onClick={reload}>{w.retry}</button></p>}
-    {!data && !error && <Skeleton label={w.wait} />}{data?.length === 0 && <Blank icon="map">{w.noneHere}</Blank>}
-    <ul>{list?.map((s) => <li key={s.id}><button className="issue" aria-pressed={s.id === picked} onClick={() => { setPicked(s.id === picked ? null : s.id); setShow("map"); }}><Tile c={s.category} /><span><b>{w[s.category]}</b><span className="small mute">{nameOf(places, s.council, w, lang)} · {ago(s.created_at)}</span><span className="row"><span className={`tag ${isLive(s.status) ? "in_progress" : "closed"}`}>{isLive(s.status) ? w.f_open : w.f_fixed}</span>{s.people > 1 && <span className="small mute">{w.people}: {s.people}</span>}</span></span></button>
-      {s.id === picked && <Actions s={s} />}</li>)}</ul></div>
-    <div className="canvas"><Suspense fallback={<span className="blank">{w.wait}</span>}><LiveMap marks={marks} selected={picked} onPick={setPicked} label={w.map_t} fit={key} /></Suspense>
-      <div className="key small"><span style={{ "--c": OPEN } as React.CSSProperties}>{w.f_open}</span><span style={{ "--c": FIXED } as React.CSSProperties}>{w.f_fixed}</span></div>
-      </div></div>;
-  function Actions({ s }: { s: Spot }) { return <div className="row after"><a className="btn alt" href={`#/track/${s.ref}`}>{w.follow}</a>{isLive(s.status) && <button disabled={busy} onClick={() => join(s)}>{w.meToo}</button>}</div>; }
+  const away = (s: Spot) => { if (!here) return ago(s.created_at); const m = metres(here, s); return m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)} ${w.metres}` : w.kmAway.replace("{0}", (m / 1000).toFixed(m < 9500 ? 1 : 0)); };
+
+  return <div className="explore" data-show={show}>
+    <div className="side">
+      <div className="ask"><Title>{w.map_t}</Title><p className="small mute">{w.map_p}</p>
+        <div className="seg" role="group" aria-label={w.state}>{[["", w.all], ["open", w.f_open, OPEN], ["fixed", w.f_fixed, FIXED]].map(([k, n, c]) => <button key={k} aria-pressed={state === k} onClick={() => filter(setState)(k!)}>{c && <i style={{ background: c }} />}{n}</button>)}</div>
+        <div className="picks"><label className="hidden" htmlFor="x-district">{w.district}</label><select id="x-district" value={district} onChange={(e) => filter(setDistrict)(e.target.value)}><option value="">{w.country}</option>{places?.districts.map((d) => <option key={d.id} value={d.id}>{placeName(d, lang)}</option>)}</select>
+          <label className="hidden" htmlFor="x-category">{w.problem}</label><select id="x-category" value={category} onChange={(e) => filter(setCategory)(e.target.value)}><option value="">{w.allKinds}</option>{CATEGORIES.map((c) => <option key={c} value={c}>{w[c]}</option>)}</select></div></div>
+      <div className="found" ref={body}>
+        {error && <p className="err" role="alert">{w[error]} <button className="link" onClick={reload}>{w.retry}</button></p>}
+        {!data && !error && <Skeleton label={w.wait} />}
+        {one ? <Picked key={one.id} s={one} w={w} lang={lang} council={nameOf(places, one.council, w, lang)} busy={busy} onClose={close} onJoin={() => join(one)} /> : data && <>
+          <div className="row"><b className="nums" role="status">{list.length === data.length ? w.found.replace("{0}", String(data.length)) : w.inView.replace("{0}", String(list.length)).replace("{1}", String(data.length))}</b>{data.length > 0 && <button className="alt only-small push" onClick={() => setShow(show === "map" ? "list" : "map")}><Icon name={show === "map" ? "list" : "map"} />{show === "map" ? w.asList : w.asMap}</button>}</div>
+          {!data.length && <div className="none"><p>{w.noneHere}</p><a className="btn go" href="#/report">{w.nav_report}</a></div>}
+          {data.length > 0 && !list.length && <div className="none"><p>{w.offView}</p><button className="alt" onClick={() => setAgain(again + 1)}>{w.showAll}</button></div>}
+          <ul>{list.slice(0, most).map((s) => <li key={s.id}><button className="issue" data-id={s.id} onClick={() => { setPicked(s.id); setShow("map"); }}><Tile c={s.category} /><span><b>{w[s.category]}</b><span className="small mute">{nameOf(places, s.council, w, lang)}</span><span className="small mute at"><i style={{ background: isLive(s.status) ? OPEN : FIXED }} />{isLive(s.status) ? w.f_open : w.f_fixed} · {away(s)}</span></span></button></li>)}
+            {list.length > most && <li><button className="alt wide" onClick={() => setMost(most + SOME)}>{w.more}</button></li>}</ul></>}
+      </div></div>
+    <div className="canvas"><Suspense fallback={<span className="blank">{w.wait}</span>}><LiveMap marks={marks} selected={picked} onPick={(id) => { setPicked(id); setShow("map"); }} label={w.map_t} fit={key + again} group={w.found} panel here={here} onView={(ids) => setView((v) => (v?.join() === ids.join() ? v : ids))} /></Suspense>
+      <button className="near-me" disabled={finding} onClick={nearMe}><Icon name="locate" /><span>{finding ? w.wait : w.nearMe}</span></button></div></div>;
+}
+
+/** The chosen report: how far it has come, where it is, and the two things a passer-by can do. */
+function Picked({ s, w, lang, council, busy, onClose, onJoin }: Page & { s: Spot; council: string; busy: boolean; onClose: () => void; onJoin: () => void }) {
+  const ago = agoIn(lang), live = isLive(s.status), late = live && new Date(s.due_at) < new Date(), back = useRef<HTMLButtonElement>(null);
+  useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
+  const next = live ? !late && w.fixBy.replace("{0}", dayIn(lang)(s.due_at)) : s.fixed_at && `${w.f_fixed} ${ago(s.fixed_at)}`;
+  return <section className={`spot${live ? "" : " done"}`} aria-label={`${w[s.category]}, ${s.ref}`} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+    <div className="spot-top"><button ref={back} className="round" aria-label={w.back} onClick={onClose}><Icon name="left" /></button><b>{w[s.category]}</b><span className="nums small">{s.ref}</span></div>
+    <p className="big">{s.status === "fix_submitted" ? w.e_fix_submitted : w[`b_${s.status}`]}</p><Road status={s.status} />
+    <p><b>{council}</b><br />{w.filed} {ago(s.created_at)}{next && ` · ${next}`}{s.people > 1 && <><br />{w.people}: {s.people}</>}</p>
+    {late && <p className="late-line"><b>{w.late}</b></p>}
+    <div className="row">{live && <button disabled={busy} onClick={onJoin}>{w.meToo}</button>}<a href={`#/track/${s.ref}`}>{w.follow}</a></div></section>;
 }

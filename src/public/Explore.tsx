@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORIES, codeOf, rpc, type Category, type Places, type Progress, type Spot } from "../api.ts";
 import { districtAt } from "../check.ts";
 import { Icon, Tile } from "../icons.tsx";
-import { findMe, metres, nameOf, placeName, usePlaces, type Point } from "../places.ts";
+import { findMe, metres, nameOf, placeName, refusedLocation, usePlaces, type Point } from "../places.ts";
 import { agoIn, dayIn, Safe, Skeleton, Title, toast, useLoad } from "../ui.tsx";
 import { mine, newToken, remember } from "./saved.ts";
 import type { Page } from "./Site.tsx";
@@ -31,7 +31,7 @@ export function Explore({ w, lang, start }: Page & { start: string }) {
   function close() { const id = picked; setPicked(null); requestAnimationFrame(() => body.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus()); }
   async function nearMe() {
     setFinding(true);
-    try { const p = await findMe(undefined, 150); if (!districtAt(p)) toast(w.farAway); else { setPicked(null); setHere(p); } } catch { toast(w.noPlace); }
+    try { const p = await findMe(150); if (!districtAt(p)) toast(w.farAway); else { setPicked(null); setHere(p); } } catch (e) { toast(refusedLocation(e) ? w.locOff : w.noPlace); }
     setFinding(false);
   }
   async function join(s: Spot) {

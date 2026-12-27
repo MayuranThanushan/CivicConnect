@@ -67,5 +67,5 @@ function place(text: string) {
 
 function Privacy({ w }: Page) {
   const email: string = import.meta.env.VITE_CONTACT_EMAIL ?? "";
-  return <><Title>{w.p_title}</Title><div className="card after"><p>{w.p1}</p><p>{w.p2}</p><p>{w.p_map}</p><p>{w.p_ask}</p><p>{w.p3}</p><p>{w.p4}</p><p>{w.p5}</p><p>{w.p6} {email && <a href={`mailto:${email}`}>{email}</a>}</p></div></>;
+  return <><Title>{w.p_title}</Title><div className="card after"><p>{w.p1}</p><p>{w.p2}</p><p>{w.p_map}</p><p>{w.p_ask}</p><p>{w.p_tell}</p><p>{w.p3}</p><p>{w.p4}</p><p>{w.p5}</p><p>{w.p6} {email && <a href={`mailto:${email}`}>{email}</a>}</p></div></>;
 }

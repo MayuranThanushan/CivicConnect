@@ -7,7 +7,7 @@ This is a personal freelance project. It is not an official government service.
 ## What it does
 
 **Citizens** (Sinhala, Tamil or English)
-- Report any of 28 kinds of problem in four short steps, as a guest or with an account. Find the spot by searching for a street, using the phone's location or dragging the pin. An unfinished report is kept for a day
+- Report any of 28 kinds of problem in four short steps, as a guest or with an account. Find the spot by searching for a street, following the phone's location or dragging the pin. An unfinished report is kept for a day
 - Track it by reference number, message the council, confirm or reopen the fix, and rate it. A report sent by mistake can be taken back before work starts
 - An account puts the reports that need an answer first, and takes the answer right there. It can be deleted by its owner at any time
 - Ask the council a question, share an idea or say thank you, without filing a complaint
@@ -15,7 +15,7 @@ This is a personal freelance project. It is not an official government service.
 - Add their name to a problem a neighbour already reported
 - See accepted complaints on a public map that joins crowded spots into numbered rings, lists what is in view, shows the progress of each and finds what is near you
 - Compare results for the country, a district or one council: how much is fixed, how fast, what is late, which teams did it and how people rated it
-- Read notices from the council, and get alerts when something changes. The phone itself can show them while the site is open
+- Read notices from the council, and get alerts when something changes. The phone itself can show them while the site is open. Email, text and closed-site phone alerts are built and can be chosen under My details, but **not connected to any service**: nothing is sent until someone follows "Email, text and phone alerts" in `docs/DEPLOY.md`
 
 **Council staff** (English only)
 
@@ -102,6 +102,7 @@ They exist only on your computer. Local data is kept in `.local-data`; stop the 
 | `src/i18n.ts` | Sinhala, Tamil and English wording |
 | `supabase/migrations/` | Tables and all rules: who can do what, and in which order |
 | `supabase/places.sql` | Districts, councils, departments, categories and deadlines |
+| `supabase/functions/send-alerts/` | Sends email, text and phone alerts once connected |
 | `supabase/schedule.sql` | Hourly check for late work, nightly erasing of old details |
 | `dev/` | Local stand-in for Supabase. Never used online |
 | `tests/`, `e2e/` | Database and server tests, browser journeys |
@@ -116,6 +117,7 @@ The complaints, people and notices in the local copy are invented.
 | Command | What it does |
 |---|---|
 | `npm run setup-sql` | Joins the database files into one to paste into Supabase |
+| `npm run push-keys` | Makes the keys for phone alerts |
 | `npm run backup` | Saves an encrypted copy of the live database into `backups/` |
 | `npm run restore -- backups/FILE` | Puts a copy into a new, empty database |
 | `npm run poster -- https://your-site 6.93440,79.84280 "Place"` | Makes a printable QR poster in `posters/`. The position and name are optional |

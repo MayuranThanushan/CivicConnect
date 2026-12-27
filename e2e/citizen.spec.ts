@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fillReport, fits, next, noTiles, photo, PHOTO, sendIt, signIn } from "./helpers.ts";
+// The words on it depend on whether the browser has been asked before.
+const LOCATE = /^(Use my location|Turn on location|Try again)$/;
 
 const at = async (page: Page, latitude: number, longitude: number) => {
   await page.context().grantPermissions(["geolocation"]);
@@ -89,7 +91,7 @@ test("the pin finds the council, and a wrong pair is caught before sending", asy
   await expect(page.getByRole("radio")).toHaveCount(1);
   await page.getByText("Blocked drain or canal").click();
   await next(page);
-  await page.getByRole("button", { name: "Use my location" }).click();
+  await page.getByRole("button", { name: LOCATE }).click();
   await expect(page.locator("#council")).toHaveValue("jaf");
   await expect(page.getByText("We chose the council from the pin.")).toBeVisible();
   await page.getByLabel("Street or landmark").fill("Somewhere");
@@ -185,14 +187,14 @@ test("missing details, a refused location and a file that is not a photo", async
   await page.goto("/#/report/other");
   await next(page);
   for (const text of ["Put the pin on the map.", "Choose the council.", "Name the street or a landmark, in words."]) await expect(page.getByText(text)).toBeVisible();
-  for (const [code, text] of [[2, "We could not get your location. Tap the map instead."], [1, "Location is turned off for this site."]] as const) {
+  for (const [code, text] of [[2, "Location may be switched off on this device."], [1, "Location is turned off for this site."]] as const) {
     await page.evaluate((n) => { navigator.geolocation.watchPosition = (_ok, bad) => { setTimeout(() => bad!({ code: n } as GeolocationPositionError)); return 1; }; }, code);
-    await page.getByRole("button", { name: "Use my location" }).click();
+    await page.getByRole("button", { name: LOCATE }).click();
     await expect(page.getByText(text)).toBeVisible();
   }
   // Abroad, the map stays where it is.
   await page.evaluate(() => { navigator.geolocation.watchPosition = (ok) => { setTimeout(() => ok({ coords: { latitude: 51.5, longitude: -0.1, accuracy: 10 } } as GeolocationPosition)); return 1; }; });
-  await page.getByRole("button", { name: "Use my location" }).click();
+  await page.getByRole("button", { name: LOCATE }).click();
   await expect(page.getByText("Your phone says you are outside Sri Lanka.")).toBeVisible();
   await expect(page.locator(".pin")).toHaveCount(0);
   await page.getByLabel("Street or landmark").fill("www.spam.example");
@@ -317,7 +319,7 @@ test("a neighbour joins the first complaint and never sees its words", async ({ 
   await at(page, 6.905, 79.852);
   await fillReport(page, "Private words here");
   await page.getByRole("button", { name: "Back" }).click();
-  await page.getByRole("button", { name: "Use my location" }).click();
+  await page.getByRole("button", { name: LOCATE }).click();
   await page.waitForTimeout(300);
   await next(page);
   const ref = await sendIt(page);
@@ -325,7 +327,7 @@ test("a neighbour joins the first complaint and never sees its words", async ({ 
   await noTiles(other);
   await at(other, 6.9051, 79.852);
   await other.goto("/#/report/garbage_missed");
-  await other.getByRole("button", { name: "Use my location" }).click();
+  await other.getByRole("button", { name: LOCATE }).click();
   await other.getByRole("button", { name: "Yes, add me" }).click();
   await expect(other.getByText(ref, { exact: true })).toBeVisible();
   await expect(other.getByText("Private words here")).toHaveCount(0);
@@ -371,7 +373,7 @@ test("a pin in the sea is refused, and a pin in another district is pointed out"
   await next(page);
   await expect(page.getByText("That spot is not on land in Sri Lanka.")).toBeVisible();
   await at(page, 7.2906, 80.6337);
-  await page.getByRole("button", { name: "Use my location" }).click();
+  await page.getByRole("button", { name: LOCATE }).click();
   await expect(page.locator("#council")).toHaveValue("kan");
   await expect(page.getByText("That spot is not on land")).toHaveCount(0);
 });
@@ -429,17 +431,62 @@ test("the best of several location readings is used, and a rough one moves only 
   const give = (list: [number, number, number][]) => page.evaluate((all) => { navigator.geolocation.watchPosition = (ok) => { all.forEach(([latitude, longitude, accuracy], i) => setTimeout(() => ok({ coords: { latitude, longitude, accuracy } } as GeolocationPosition), 60 * (i + 1))); return 1; }; }, list);
   // First from a mast in Kandy, then from the satellite in Colombo.
   await give([[7.29, 80.63, 9000], [6.92, 79.87, 300], [6.915, 79.86, 12]]);
-  await page.getByRole("button", { name: "Use my location" }).click();
+  await page.getByRole("button", { name: LOCATE }).click();
   await expect(page.locator("#council")).toHaveValue("cmb");
   await expect(page.locator(".pin")).toBeVisible();
   await page.goto("/#/report/road_flooded");
   await expect(page.locator(".pin")).toHaveCount(0);
   await page.clock.install();
   await give([[6.92, 79.87, 6000]]);
-  await page.getByRole("button", { name: "Use my location" }).click();
+  await page.getByRole("button", { name: LOCATE }).click();
   await page.clock.runFor(13_000);
   await expect(page.getByText("This device only knows your area, to about 6 km.")).toBeVisible();
   await expect(page.locator(".pin")).toHaveCount(0);
+});
+
+test("location is asked for in plain words, a no is explained, and turning it on is noticed at once", async ({ page }) => {
+  await noTiles(page);
+  await page.addInitScript(() => {
+    const status = Object.assign(new EventTarget(), { state: "prompt", onchange: null as null | (() => void) }), w = window as any;
+    navigator.permissions.query = async () => status as unknown as PermissionStatus;
+    w.allow = (state: string) => { status.state = state; status.onchange?.(); status.dispatchEvent(new Event("change")); };
+    navigator.geolocation.watchPosition = (ok, bad) => { w.say = (accuracy: number) => ok({ coords: { latitude: 6.915, longitude: 79.86, accuracy } } as GeolocationPosition); w.refuse = () => bad!({ code: 1 } as GeolocationPositionError); return 1; };
+  });
+  const call = (name: string, value?: unknown) => page.evaluate(([n, v]) => (window as any)[n as string](v), [name, value]);
+  await page.goto("/#/report/animals");
+  await expect(page.getByText("Standing near it?")).toBeVisible();
+  await fits(page);
+  await page.getByRole("button", { name: "Turn on location" }).click();
+  await expect(page.getByText("Your browser is asking.")).toBeVisible();
+  await call("allow", "denied"); await call("refuse");
+  await expect(page.getByText("Open Permissions, then Location.")).toBeVisible();
+  await page.clock.install();
+  await call("allow", "granted");
+  await expect(page.getByText("Open Permissions, then Location.")).toHaveCount(0);
+  // Rough after 12 seconds: only the map moves. It keeps following, and the pin comes by itself.
+  await call("say", 5000);
+  await page.clock.runFor(13_000);
+  await expect(page.getByText("Still following for a better reading.")).toBeVisible();
+  await expect(page.locator(".pin")).toHaveCount(0);
+  await call("say", 15);
+  await expect(page.locator(".pin")).toBeVisible();
+  await expect(page.getByText("Still following")).toHaveCount(0);
+});
+
+test("a citizen chooses email and text alerts, which wait until they are switched on", async ({ page }) => {
+  await signIn(page, "citizen");
+  await expect(page.getByRole("heading", { name: "My reports" })).toBeVisible();
+  await page.goto("/#/account/details");
+  const mail = page.getByRole("switch", { name: /Email/ });
+  await expect(mail).not.toBeChecked();
+  await mail.click();
+  await expect(mail).toBeChecked();
+  await expect(page.getByText("Not switched on yet.").first()).toBeVisible();
+  await page.reload();
+  await expect(mail).toBeChecked();
+  await fits(page);
+  await mail.click();
+  await expect(mail).not.toBeChecked();
 });
 
 test("a street is found by name and pinned, a town only moves the map, and the pin can be dragged", async ({ page }) => {

@@ -40,19 +40,30 @@ export function guess(places: Places, p: Point): Council | undefined {
 }
 
 export type Fix = Point & { accuracy: number };
-/** Where the person is. The first answer of a phone is often old or from a mast far away, so this keeps listening for a better one, up to 12 seconds. */
-export function findMe(onBetter: (accuracy: number) => void = () => {}, enough = 25): Promise<Fix> {
-  return new Promise((done, fail) => {
-    if (!navigator.geolocation) return fail(new Error("none"));
-    let best: Fix | null = null, watch = 0;
-    const end = (why?: GeolocationPositionError) => { clearTimeout(timer); navigator.geolocation.clearWatch(watch); if (best) done(best); else fail(why ?? new Error("none")); };
-    const timer = setTimeout(end, 12_000);
-    watch = navigator.geolocation.watchPosition(({ coords: c }) => {
-      if (!best || c.accuracy < best.accuracy) { best = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy }; onBetter(c.accuracy); }
-      if (best.accuracy <= enough) end();
-    }, (e) => { if (e.code === 1 || !best) end(e); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 12_000 });
-  });
+/** Follows where the person is. The first answer of a phone is often old or from a mast far away, so this keeps listening and tells each better one.
+    "ready" is true once it is good enough or 12 seconds have passed. A rough one is followed for another minute. Returns a way to stop. */
+export function follow(tell: (f: Fix, ready: boolean) => void, fail: (e: unknown) => void, enough = 25): () => void {
+  if (!navigator.geolocation) { fail(new Error("none")); return () => {}; }
+  let best: Fix | null = null, ready = false, over = false, watch = 0;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const stop = () => { over = true; timers.forEach(clearTimeout); navigator.geolocation.clearWatch(watch); };
+  const settle = (why?: unknown) => { if (over) return; ready = true; if (!best) { stop(); fail(why ?? new Error("none")); } else { if (best.accuracy <= enough) stop(); tell(best, true); } };
+  // The time starts when the person has answered the browser, not while its question is still open.
+  const start = () => { if (!timers.length && !over) timers.push(setTimeout(settle, 12_000), setTimeout(stop, 72_000)); };
+  const asking = navigator.permissions?.query({ name: "geolocation" });
+  if (asking) void asking.then((s) => { if (s.state === "prompt") s.addEventListener("change", start, { once: true }); else start(); }, start); else start();
+  watch = navigator.geolocation.watchPosition(({ coords: c }) => {
+    if (over) return;
+    start();
+    if (best && c.accuracy >= best.accuracy) return;
+    best = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy };
+    if (ready || best.accuracy <= enough) settle(); else tell(best, false);
+  }, (e) => { if (over) return; if (e.code === 1) { stop(); fail(e); } else if (!best) settle(e); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 12_000 });
+  if (over) navigator.geolocation.clearWatch(watch);
+  return stop;
 }
+/** One answer, when a rough one is enough. */
+export const findMe = (enough: number) => new Promise<Fix>((done, fail) => { let stop = () => {}, got = false; stop = follow((f, ready) => { if (ready) { got = true; stop(); done(f); } }, fail, enough); if (got) stop(); });
 export const refusedLocation = (e: unknown) => (e as { code?: number } | null)?.code === 1;
 
 /** A place found by name. "wide" is a whole town or area: good for moving the map, too rough for a pin. */

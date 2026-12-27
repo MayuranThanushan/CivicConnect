@@ -7,12 +7,15 @@ This is a personal freelance project. It is not an official government service.
 ## What it does
 
 **Citizens** (Sinhala, Tamil or English)
-- Report a problem in four short steps with a map pin and up to three photos, as a guest or with an account. An unfinished report is kept for a day
-- Track it by reference number, message the council, confirm or reopen the fix, and rate it
-- An account puts the reports that need an answer first, and takes the answer right there
+- Report any of 28 kinds of problem in four short steps, as a guest or with an account. Find the spot by searching for a street, using the phone's location or dragging the pin. An unfinished report is kept for a day
+- Track it by reference number, message the council, confirm or reopen the fix, and rate it. A report sent by mistake can be taken back before work starts
+- An account puts the reports that need an answer first, and takes the answer right there. It can be deleted by its owner at any time
+- Ask the council a question, share an idea or say thank you, without filing a complaint
+- See on the front page what teams across the country are doing now
 - Add their name to a problem a neighbour already reported
-- See accepted complaints on a public map that joins crowded spots into numbered rings, lists what is in view and finds what is near you. Compare councils' results: how much is fixed, how fast, and how people rated it
-- Read notices from the council, and get alerts in the app when something changes
+- See accepted complaints on a public map that joins crowded spots into numbered rings, lists what is in view, shows the progress of each and finds what is near you
+- Compare results for the country, a district or one council: how much is fixed, how fast, what is late, which teams did it and how people rated it
+- Read notices from the council, and get alerts when something changes. The phone itself can show them while the site is open
 
 **Council staff** (English only)
 
@@ -23,7 +26,7 @@ This is a personal freelance project. It is not an official government service.
 | Manager | Everything an officer does, plus see late work passed up to them, and manage the staff of one council |
 | Administrator | See every council, add councils, set deadlines and starting priorities, manage all staff |
 
-Officers and managers start on "Today": what needs a person, what is late, what waits for a citizen. "Numbers" holds the charts, tables and spreadsheet. They can see complaints as a list, a board or a map, change many at once, send ready replies in three languages, and find anything with Ctrl+K. Managers can publish notices. Field workers get job cards with directions, and can sort them by distance.
+Officers and managers start on "Today": what needs a person, what is late, what waits for a citizen. "Numbers" holds the charts, tables and spreadsheet. They can see complaints as a list, a board or a map, change many at once, send ready replies in three languages, answer messages from citizens, and find anything with Ctrl+K. Managers can publish notices. Field workers get job cards with directions, and can sort them by distance.
 
 It works on phones and computers, in light and dark mode.
 
@@ -35,6 +38,9 @@ It covers all 25 districts: 29 municipal councils, plus one desk per district fo
 
 - Only places in Sri Lanka: the map stops at the coast, a pin in the sea or abroad is refused, and phone numbers must be Sri Lankan
 - Names, emails, passwords, places, descriptions and photos are checked while typing, and the message sits beside the field
+- Rude words, links and phone numbers are refused in public words, in all three languages. The word list is short and will miss some
+- Blank and very dark photos are refused. Other photos cannot be judged by the app: they are blurred for staff until opened, never shown to neighbours before the report is accepted, and can be deleted
+- Someone whose reports are refused as unsuitable three times in 30 days cannot report for a while
 - The database checks the important ones again, so they hold even if someone skips the page
 - Guests share 10 reports an hour per internet address and 300 a day per council. Someone signed in has 10 an hour of their own, so people on a busy mobile connection still get through
 - One account can add its name to a report once. Guests on one address can do it three times a day
@@ -101,7 +107,7 @@ They exist only on your computer. Local data is kept in `.local-data`; stop the 
 | `tests/`, `e2e/` | Database and server tests, browser journeys |
 | `docs/DEPLOY.md` | Putting it online, backups and restoring |
 
-Built with TypeScript, React, Leaflet with OpenStreetMap, and Postgres on Supabase. Icons from Lucide (ISC), typefaces Anek by Ek Type and Yaldevi by Mooniak (both OFL). District shapes from geoBoundaries, made from data © OpenStreetMap contributors (ODbL).
+Built with TypeScript, React, Leaflet with OpenStreetMap, and Postgres on Supabase. Place search by Nominatim, from OpenStreetMap. Icons from Lucide (ISC), typefaces Anek by Ek Type and Yaldevi by Mooniak (both OFL). District shapes from geoBoundaries, made from data © OpenStreetMap contributors (ODbL).
 
 The complaints, people and notices in the local copy are invented.
 

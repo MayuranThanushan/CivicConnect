@@ -4,7 +4,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 
 export type Query = (sql: string, params?: unknown[]) => Promise<Record<string, any>[]>;
 // Parents before children, so everything can be put back in this order.
-const TABLES = ["settings", "holidays", "districts", "councils", "departments", "categories", "citizens", "staff", "issues", "reports", "photos", "messages", "events", "notices", "alerts_read"];
+const TABLES = ["settings", "holidays", "districts", "councils", "departments", "categories", "citizens", "staff", "issues", "reports", "photos", "messages", "events", "notices", "alerts_read", "notes"];
 const MAGIC = Buffer.from("CIVIC1");
 
 export async function dump(query: Query): Promise<string[]> {

@@ -113,9 +113,9 @@ test("a complaint changed by someone else shows the latest version", async ({ pa
 test("each role sees its own pages", async ({ page, browser }) => {
   const links = async (who: string) => (await wide(browser, who)).getByRole("navigation", { name: "Staff" }).getByRole("link").allTextContents();
   expect(await links("field.waste")).toEqual(["My jobs"]);
-  expect(await links("officer")).toEqual(["Dashboard", "Complaints", "Take a call"]);
-  expect(await links("manager")).toEqual(["Dashboard", "Complaints", "Take a call", "Staff", "Notices"]);
-  expect(await links("admin")).toEqual(["Dashboard", "Complaints", "Take a call", "Staff", "Notices", "Settings"]);
+  expect(await links("officer")).toEqual(["Dashboard", "Complaints", "Take a call", "Messages"]);
+  expect(await links("manager")).toEqual(["Dashboard", "Complaints", "Take a call", "Messages", "Staff", "Notices"]);
+  expect(await links("admin")).toEqual(["Dashboard", "Complaints", "Take a call", "Messages", "Staff", "Notices", "Settings"]);
   await signIn(page, "citizen");
   await expect(page.getByRole("heading", { name: "My reports" })).toBeVisible();
   await page.goto("/#/staff");
@@ -170,6 +170,8 @@ test("a manager gives someone a role, and takes it away", async ({ page, browser
   await expect(page.getByRole("heading", { name: "Protect your account" })).toBeVisible();
   await manager.getByRole("row", { name: /Kamala/ }).getByRole("button", { name: "Turn off" }).click();
   await expect(manager.getByText("Kamala can no longer sign in")).toBeVisible();
+  await manager.setViewportSize({ width: 320, height: 700 });
+  await fits(manager);
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("not on the staff list");
 });
@@ -253,7 +255,7 @@ test("an officer deletes an unsuitable photo", async ({ page, browser }) => {
 test("staff pages fit a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await signIn(page, "admin");
-  for (const [path, ready] of [["", ".todo"], ["/list", ".queue"], ["/notices", ".news li"], ["/people", ".queue tbody tr"], ["/settings", ".rules tbody tr"], ["/new", ".pick label"]]) {
+  for (const [path, ready] of [["", ".todo"], ["/list", ".queue"], ["/notices", ".news li"], ["/people", ".queue tbody tr"], ["/settings", ".rules tbody tr"], ["/new", ".pick label"], ["/notes", ".notes li"]]) {
     await page.goto(`/#/staff${path}`);
     await expect(page.locator(ready!).first()).toBeVisible();
     await fits(page);

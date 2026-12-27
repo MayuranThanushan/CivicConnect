@@ -7,7 +7,7 @@ async function clean(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
   expect.soft(violations.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => `${n.target} ${n.failureSummary?.split("\n")[1]?.trim()}`).join(" | ")}`), where).toEqual([]);
 }
-const OPEN = ["/", "/report", "/report/garbage_missed", "/track", "/track/CMB-902", "/map", "/results", "/login", "/register", "/reset", "/privacy"];
+const OPEN = ["/", "/report", "/report/garbage_missed", "/track", "/track/CMB-902", "/map", "/results", "/results/cmb", "/ask", "/news", "/login", "/register", "/reset", "/privacy"];
 
 for (const [lang, scheme, width] of [["en", "light", 1280], ["en", "dark", 390], ["si", "light", 390], ["ta", "dark", 1280]] as const) {
   test(`public pages can be used by everyone: ${lang}, ${scheme}`, async ({ page }) => {
@@ -38,7 +38,7 @@ for (const scheme of ["light", "dark"] as const) test(`staff pages can be used b
   await page.setViewportSize({ width: 1280, height: 844 });
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
   await signIn(page, "manager");
-  for (const path of ["/staff", "/staff/list", "/staff/new", "/staff/people", "/staff/notices"]) {
+  for (const path of ["/staff", "/staff/list", "/staff/new", "/staff/people", "/staff/notices", "/staff/notes"]) {
     await page.goto(`/#${path}`);
     await expect(page.locator("h1")).toBeVisible();
     await expect(page.locator(".skel")).toHaveCount(0);

@@ -102,23 +102,41 @@ export function Pop({ label, button, className = "round", panel = "", up, onOpen
 /** Checks for news once a minute while the page is on screen. */
 export function AlertsBell({ staff, w, lang }: { staff: boolean; w: Words; lang: Language }) {
   const { data, reload } = useLoad(() => staffRpc<Alerts>("my_alerts", { p_staff: staff }), String(staff)), [seen, setSeen] = useState(false), ago = agoIn(lang);
-  useFresh(useCallback(() => { setSeen(false); void reload(); }, [reload]));
+  const look = useCallback(() => { setSeen(false); void reload(); }, [reload]), [may, setMay] = useState(() => (!staff && "Notification" in window ? Notification.permission : "denied"));
+  useFresh(look);
+  // With permission it also looks while the page is behind others, and tells the phone.
+  useEffect(() => { if (may !== "granted") return; const timer = setInterval(() => { if (document.hidden) look(); }, 120_000); return () => clearInterval(timer); }, [may, look]);
+  useEffect(() => { if (may === "granted" && data) tellPhone(data.rows, w); }, [may, data, w]);
   const unread = seen ? 0 : data?.unread ?? 0;
   return <Pop label={unread ? `${unread > 99 ? "99+" : unread}, ${w.alerts}` : w.alerts} panel="alerts" button={<><Icon name="bell" />{unread > 0 && <span className="badge">{unread > 99 ? "99+" : unread}</span>}</>} onOpen={() => { setSeen(true); if (data?.unread) void staffRpc("read_alerts", { p_staff: staff }).catch(() => {}); }}>
-    <div className="top-line"><b>{w.alerts}</b></div>{!data?.rows.length ? <Blank icon="bell">{w.noAlerts}</Blank> : <ul>{data.rows.map((a, i) => <li key={i}><a className={a.unread ? "new" : ""} href={staff ? `#/staff/c/${a.id}` : `#/t/${a.ref}`}><Tile c={a.category} small /><span><b>{staff && a.kind === "message" ? w.msgCitizen : w[`e_${a.kind}`]}</b><br /><span className="small mute">{w[a.category]} · {a.ref} · {ago(a.at)}</span></span></a></li>)}</ul>}</Pop>;
+    <div className="top-line"><b>{w.alerts}</b></div>{!data?.rows.length ? <Blank icon="bell">{w.noAlerts}</Blank> : <ul>{data.rows.map((a, i) => <li key={i}><a className={a.unread ? "new" : ""} href={goes(a, staff)}>{a.category ? <Tile c={a.category} small /> : <span className="tile sm"><Icon name={a.kind === "notice" ? "notice" : "talk"} /></span>}<span><b>{staff && a.kind === "message" ? w.msgCitizen : w[`e_${a.kind}`]}</b><br /><span className="small mute">{a.category ? `${w[a.category]} · ${a.ref}` : a.kind === "notice" ? a.note : w[`ask_${a.note as "idea"}`]} · {ago(a.at)}</span></span></a></li>)}</ul>}
+    {may === "default" && <div className="ask-me"><button className="alt wide" onClick={() => void Notification.requestPermission().then(setMay)}><Icon name="bell" />{w.notifyOn}</button><p className="small mute">{w.notifyHelp}</p></div>}</Pop>;
+}
+type Alert = Alerts["rows"][number];
+const goes = (a: Alert, staff: boolean) => a.kind === "note_new" ? "#/staff/notes" : a.kind === "note_reply" ? "#/ask" : a.kind === "notice" ? "#/news" : staff ? `#/staff/c/${a.id}` : `#/t/${a.ref}`;
+const TOLD = "civicconnect.told";
+/** One note on the phone for the newest alert it has not been told about, and only while the page is out of sight. */
+function tellPhone(rows: Alert[], w: Words) {
+  const [a] = rows;
+  if (!a?.unread || !document.hidden) return;
+  try { if ((localStorage.getItem(TOLD) ?? "") >= a.at) return; localStorage.setItem(TOLD, a.at); } catch { return; }
+  const options = { body: a.category ? `${w[a.category]} · ${a.ref}` : a.note ?? "", tag: "civicconnect", icon: "/icon.svg", data: goes(a, false) }, title = w[`e_${a.kind}`];
+  void navigator.serviceWorker?.getRegistration().then((r) => { if (r) void r.showNotification(title, options); else new Notification(title, options); }).catch(() => { /* an extra */ });
 }
 
 /** Photos open large when pressed. */
-export function PhotoPair({ photos, load, words }: { photos: Photo[] | null; load: (id: string) => Promise<string>; words: { before: string; after: string; wait: string; none: string; close: string } }) {
+export function PhotoPair({ photos, load, words, veil }: { photos: Photo[] | null; load: (id: string) => Promise<string>; veil?: string; words: { before: string; after: string; wait: string; none: string; close: string } }) {
   const before = photos?.filter((p) => p.kind === "before") ?? [], after = photos?.filter((p) => p.kind === "after").at(-1);
   return <><div className="shots">
-    <figure>{before[0] ? <LoadedPhoto key={before[0].id} id={before[0].id} alt={words.before} load={load} close={words.close} /> : <div className="empty">{words.none}</div>}<figcaption>{words.before}</figcaption></figure>
+    <figure>{before[0] ? <LoadedPhoto key={before[0].id} id={before[0].id} alt={words.before} load={load} close={words.close} veil={veil} /> : <div className="empty">{words.none}</div>}<figcaption>{words.before}</figcaption></figure>
     <figure>{after ? <LoadedPhoto key={after.id} id={after.id} alt={words.after} load={load} close={words.close} /> : <div className="empty">{words.wait}</div>}<figcaption>{words.after}</figcaption></figure>
-  </div>{before.length > 1 && <div className="thumbs">{before.slice(1).map((p, i) => <LoadedPhoto key={p.id} id={p.id} alt={`${words.before} ${i + 2}`} load={load} close={words.close} />)}</div>}</>;
+  </div>{before.length > 1 && <div className="thumbs">{before.slice(1).map((p, i) => <LoadedPhoto key={p.id} id={p.id} alt={`${words.before} ${i + 2}`} load={load} close={words.close} veil={veil} />)}</div>}</>;
 }
-function LoadedPhoto({ id, alt, load, close }: { id: string; alt: string; load: (id: string) => Promise<string>; close: string }) {
-  const { data, error } = useLoad(() => load(id), id), big = useRef<HTMLDialogElement>(null);
+function LoadedPhoto({ id, alt, load, close, veil }: { id: string; alt: string; load: (id: string) => Promise<string>; close: string; veil?: string }) {
+  const { data, error } = useLoad(() => load(id), id), big = useRef<HTMLDialogElement>(null), [open, setOpen] = useState(!veil);
   if (!data) return <div className="empty">{error ? <Icon name="x" /> : "…"}</div>;
+  // Nobody has checked this photo yet, so it stays blurred until someone chooses to look.
+  if (!open) return <button type="button" className="shot veiled" onClick={() => setOpen(true)}><img src={photoUrl(data)} alt="" /><span><Icon name="eye" />{veil}</span></button>;
   return <><button type="button" className="shot" onClick={() => big.current?.showModal()}><img src={photoUrl(data)} alt={alt} /></button>
     <dialog className="light" ref={big} onClick={(e) => { if (e.target === big.current) big.current.close(); }}><img src={photoUrl(data)} alt="" /><button type="button" className="alt" onClick={() => big.current?.close()}><Icon name="x" />{close}</button></dialog></>;
 }

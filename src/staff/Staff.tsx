@@ -8,6 +8,7 @@ import { Dashboard } from "./Dashboard.tsx";
 import { Detail } from "./Detail.tsx";
 import { Finder } from "./Finder.tsx";
 import { List } from "./List.tsx";
+import { Notes } from "./Notes.tsx";
 import { Notices } from "./Notices.tsx";
 import { People } from "./People.tsx";
 import { Settings } from "./Settings.tsx";
@@ -37,10 +38,10 @@ export default function Staff({ path }: { path: string }) {
   const list = <List key="list" me={me.data} places={places} leave={leave} />;
   const pages: Record<string, ReactNode> = {
     list, c: <Detail key={id} id={id} me={me.data} places={places} leave={leave} />,
-    ...(leads ? { new: <div className="narrow-block"><Form w={w} lang="en" staff only={me.data.council} /></div>, "": <Dashboard me={me.data} places={places} leave={leave} /> } : { "": list }),
+    ...(leads ? { new: <div className="desk"><Form w={w} lang="en" staff only={me.data.council} /></div>, notes: <Notes places={places} leave={leave} />, "": <Dashboard me={me.data} places={places} leave={leave} /> } : { "": list }),
     ...(boss ? { people: <People me={me.data} places={places} leave={leave} />, notices: <Notices me={me.data} places={places} leave={leave} /> } : {}), ...(role === "admin" ? { settings: <Settings places={places} leave={leave} /> } : {}),
   };
-  const all: [string, IconName, string][] = [...(leads ? [["", "chart", "Dashboard"] as const] : []), ["list", "list", leads ? "Complaints" : "My jobs"], ...(leads ? [["new", "phone", "Take a call"] as const] : []),
+  const all: [string, IconName, string][] = [...(leads ? [["", "chart", "Dashboard"] as const] : []), ["list", "list", leads ? "Complaints" : "My jobs"], ...(leads ? [["new", "phone", "Take a call"] as const, ["notes", "talk", "Messages"] as const] : []),
     ...(boss ? [["people", "people", "Staff"] as const, ["notices", "notice", "Notices"] as const] : []), ...(role === "admin" ? [["settings", "gear", "Settings"] as const] : [])].map(([a, b, c]) => [a!, b as IconName, c!]);
   const links = all.map(([to, icon, name]) => <a key={to} href={`#/staff${to && `/${to}`}`} aria-current={page === to || (to === "list" && (page === "c" || (!leads && page === ""))) ? "page" : undefined}><Icon name={icon} /><span>{name}</span></a>);
   const menu = <><div className="top-line"><b>{me.data.name}</b><div className="small mute">{ROLES[role]}{me.data.department && `, ${departmentName(me.data.department)}`}<br />{me.data.council ? council(places, me.data.council) : "All councils"}</div></div><a href="#/"><Icon name="home" />Public site</a><a href="#/account"><Icon name="user" />My own complaints</a><button onClick={goOut}><Icon name="out" />Sign out</button></>;

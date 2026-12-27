@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { districtAt, enoughWords, goodEmail, goodName, goodPassword, goodPlace, goodWords, phoneLK, reference } from "../src/check.ts";
+import { districtAt, enoughWords, goodEmail, goodName, goodPassword, badPlace, badText, phoneLK, reference } from "../src/check.ts";
 
 test("only Sri Lankan phone numbers pass, and all are kept in one form", () => {
   for (const [typed, kept] of [["077 123 4567", "0771234567"], ["+94 77-123-4567", "0771234567"], ["0094771234567", "0771234567"], ["(011) 269 1111", "0112691111"], ["0812222222", "0812222222"]]) expect(phoneLK(typed!), typed).toBe(kept);
@@ -8,9 +8,9 @@ test("only Sri Lankan phone numbers pass, and all are kept in one form", () => {
 test("names, places and words work in all three languages", () => {
   for (const n of ["Nimal Perera", "නිමල් පෙරේරා", "கவிதா", "S. O'Neil"]) expect(goodName(n), n).toBe(true);
   for (const n of ["", "x", "12345", "Nimal 77", "www.spam.com"]) expect(goodName(n), n).toBe(false);
-  for (const p of ["Galle Road", "ගාලු පාර", "காலி வீதி", "Km 14, near temple"]) expect(goodPlace(p), p).toBe(true);
-  for (const p of ["", "12", "...", "http://x.lk/abc"]) expect(goodPlace(p), p).toBe(false);
-  expect(goodWords("See https://spam.example")).toBe(false);
+  for (const p of ["Galle Road", "ගාලු පාර", "காலி வீதி", "Km 14, near temple"]) expect(badPlace(p), p).toBe(null);
+  for (const p of ["", "12", "...", "http://x.lk/abc"]) expect(badPlace(p), p).not.toBe(null);
+  expect(badText("See https://spam.example")).toBe("noLinks");
   expect(enoughWords("a sign")).toBe(false);
 });
 test("emails, passwords and references", () => {

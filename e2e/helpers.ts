@@ -6,12 +6,12 @@ const chunk = (type: string, data: Buffer) => {
   len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(body));
   return Buffer.concat([len, body, crc]);
 };
-/** A plain 1600 x 1200 picture, larger than we send, so shrinking is exercised. */
+/** A 1600 x 1200 picture that is darker on one side, larger than we send, so shrinking is exercised. */
 const png = (shade: number) => {
   const w = 1600, h = 1200, head = Buffer.alloc(13);
   head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
   const rows = Buffer.alloc((w * 3 + 1) * h, shade);
-  for (let y = 0; y < h; y++) rows[y * (w * 3 + 1)] = 0;
+  for (let y = 0; y < h; y++) { rows[y * (w * 3 + 1)] = 0; if (y < 500) rows.fill(shade - 50, y * (w * 3 + 1) + 1, (y + 1) * (w * 3 + 1)); }
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 };
 export const photo = (shade: number) => ({ name: "bin.png", mimeType: "image/png", buffer: png(shade) });

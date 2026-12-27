@@ -14,13 +14,13 @@ test("from the front page: choose a problem, file it as a guest, then track the 
   await expect(page.getByText("Step 2 of 4")).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("radio", { name: "Pothole or damaged road" })).toBeChecked();
-  await fillReport(page, "Near the bakery <b>x</b>", { x: 200, y: 40 }, "Pothole or damaged road");
+  await fillReport(page, "Near the bakery, shop 3 < 5 & co", { x: 200, y: 40 }, "Pothole or damaged road");
   await next(page);
   await expect(page.getByText("Goes to:")).toContainText("Colombo, Roads and drains");
   await page.getByRole("button", { name: "Change: Details" }).click();
   const ref = await sendIt(page);
   await expect(page.getByText(`Sent. Your number is ${ref}.`)).toBeVisible();
-  await expect(page.getByText("Near the bakery <b>x</b>")).toBeVisible();
+  await expect(page.getByText("Near the bakery, shop 3 < 5 & co")).toBeVisible();
   await expect(page.getByAltText("Before")).toBeVisible();
   await page.goto("/#/");
   await page.getByLabel("Reference number").fill("hello");
@@ -185,16 +185,18 @@ test("missing details, a refused location and a file that is not a photo", async
   await page.goto("/#/report/other");
   await next(page);
   for (const text of ["Put the pin on the map.", "Choose the council.", "Name the street or a landmark, in words."]) await expect(page.getByText(text)).toBeVisible();
-  await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (_ok, bad) => bad!({ code: 1 } as GeolocationPositionError); });
-  await page.getByRole("button", { name: "Use my location" }).click();
-  await expect(page.getByText("We could not get your location. Tap the map instead.")).toBeVisible();
+  for (const [code, text] of [[2, "We could not get your location. Tap the map instead."], [1, "Location is turned off for this site."]] as const) {
+    await page.evaluate((n) => { navigator.geolocation.watchPosition = (_ok, bad) => { setTimeout(() => bad!({ code: n } as GeolocationPositionError)); return 1; }; }, code);
+    await page.getByRole("button", { name: "Use my location" }).click();
+    await expect(page.getByText(text)).toBeVisible();
+  }
   // Abroad, the map stays where it is.
-  await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (ok) => ok({ coords: { latitude: 51.5, longitude: -0.1, accuracy: 10 } } as GeolocationPosition); });
+  await page.evaluate(() => { navigator.geolocation.watchPosition = (ok) => { setTimeout(() => ok({ coords: { latitude: 51.5, longitude: -0.1, accuracy: 10 } } as GeolocationPosition)); return 1; }; });
   await page.getByRole("button", { name: "Use my location" }).click();
   await expect(page.getByText("Your phone says you are outside Sri Lanka.")).toBeVisible();
   await expect(page.locator(".pin")).toHaveCount(0);
   await page.getByLabel("Street or landmark").fill("www.spam.example");
-  await expect(page.getByText("Leave out web links.")).toBeVisible();
+  await expect(page.getByText("Leave out web links and code.")).toBeVisible();
   // A report begun from a link is kept as well.
   await page.goto("/#/report");
   await expect(page.getByLabel("Street or landmark")).toHaveValue("www.spam.example");
@@ -212,15 +214,15 @@ test("an unfinished complaint is kept, and three photos arrive", async ({ page }
   await fillReport(page, "Kept corner", { x: 200, y: 160 }, "Damaged park or playground");
   await page.reload();
   await expect(page.getByText("We kept the report you had not finished.")).toBeVisible();
-  await expect(page.locator(".thumbs img")).toHaveCount(1);
+  await expect(page.locator(".trio img")).toHaveCount(1);
   await page.getByRole("button", { name: "Remove this photo" }).click();
-  for (let i = 1; i <= 3; i++) { await page.locator("#photo").setInputFiles(photo(i * 60)); await expect(page.locator(".thumbs img")).toHaveCount(i); }
+  for (let i = 1; i <= 3; i++) { await page.locator("#photo").setInputFiles(photo(i * 60)); await expect(page.locator(".trio img")).toHaveCount(i); }
   await expect(page.locator("#photo")).toHaveCount(0);
   await page.getByRole("button", { name: "Remove this photo" }).last().click();
   await page.locator("#photo").setInputFiles(photo(60));
   await expect(page.getByRole("alert")).toContainText("already added that photo");
   await page.locator("#photo").setInputFiles(photo(200));
-  await expect(page.locator(".thumbs img")).toHaveCount(3);
+  await expect(page.locator(".trio img")).toHaveCount(3);
   await page.getByRole("button", { name: "Remove this photo" }).last().click();
   await sendIt(page);
   await expect(page.getByText("Kept corner")).toBeVisible();
@@ -280,7 +282,7 @@ test("the map joins crowded dots, lists what is in view, and finds what is near"
   });
   const at = (await dot.jsonValue())!;
   await page.mouse.click(at.x, at.y);
-  await expect(page.locator(".spot").getByRole("link", { name: "See progress" })).toBeVisible();
+  await expect(page.locator(".spot").getByRole("button", { name: "See progress" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".spot")).toHaveCount(0);
   // A filter starts again with everything in view.
@@ -413,10 +415,141 @@ for (const [name, lang] of [["English", "en"], ["සිංහල", "si"], ["த�
     await noTiles(page);
     await page.goto("/");
     await page.getByRole("button", { name }).click();
-    for (const path of ["/", "/report", "/track", "/report/animals", "/map", "/results", "/track/CMB-902", "/login", "/register", "/privacy"]) {
+    for (const path of ["/", "/report", "/track", "/report/animals", "/map", "/results", "/results/cmb", "/ask", "/news", "/track/CMB-902", "/login", "/register", "/privacy"]) {
       await page.goto(`/#${path}`);
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
       await expect(page.locator("h1")).toBeVisible();
       await fits(page);
     }
   });
+
+test("the best of several location readings is used, and a rough one moves only the map", async ({ page }) => {
+  await noTiles(page);
+  await page.goto("/#/report/animals");
+  const give = (list: [number, number, number][]) => page.evaluate((all) => { navigator.geolocation.watchPosition = (ok) => { all.forEach(([latitude, longitude, accuracy], i) => setTimeout(() => ok({ coords: { latitude, longitude, accuracy } } as GeolocationPosition), 60 * (i + 1))); return 1; }; }, list);
+  // First from a mast in Kandy, then from the satellite in Colombo.
+  await give([[7.29, 80.63, 9000], [6.92, 79.87, 300], [6.915, 79.86, 12]]);
+  await page.getByRole("button", { name: "Use my location" }).click();
+  await expect(page.locator("#council")).toHaveValue("cmb");
+  await expect(page.locator(".pin")).toBeVisible();
+  await page.goto("/#/report/road_flooded");
+  await expect(page.locator(".pin")).toHaveCount(0);
+  await page.clock.install();
+  await give([[6.92, 79.87, 6000]]);
+  await page.getByRole("button", { name: "Use my location" }).click();
+  await page.clock.runFor(13_000);
+  await expect(page.getByText("This device only knows your area, to about 6 km.")).toBeVisible();
+  await expect(page.locator(".pin")).toHaveCount(0);
+});
+
+test("a street is found by name and pinned, a town only moves the map, and the pin can be dragged", async ({ page }) => {
+  await noTiles(page);
+  const asked: string[] = [];
+  await page.route("https://nominatim.openstreetmap.org/**", (r) => { asked.push(r.request().url()); return r.fulfill({ json: asked.length > 1 ? [] : [{ lat: "6.9101", lon: "79.8702", name: "Ward Place", display_name: "Ward Place, Cinnamon Gardens, Colombo, Sri Lanka", boundingbox: ["6.909", "6.911", "79.868", "79.872"] }] }); });
+  await page.goto("/#/report/animals");
+  const box = page.getByRole("searchbox", { name: "Search a street, town or landmark" });
+  await box.fill("kan");
+  await page.getByRole("button", { name: /^Kandy/ }).click();
+  expect(asked).toEqual([]);
+  await expect(page.locator(".pin")).toHaveCount(0);
+  await box.fill("ward place");
+  await box.press("Enter");
+  await page.getByRole("button", { name: /^Ward Place/ }).click();
+  expect(asked[0]).toContain("countrycodes=lk");
+  await expect(page.getByLabel("Street or landmark")).toHaveValue("Ward Place");
+  await expect(page.locator("#council")).toHaveValue("cmb");
+  const pin = page.locator(".pin"), from = (await pin.boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 20); await page.mouse.down(); await page.mouse.move(from.x + 90, from.y + 60, { steps: 8 }); await page.mouse.up();
+  expect(Math.abs((await pin.boundingBox())!.x - from.x)).toBeGreaterThan(40);
+  await box.fill("zzzz"); await box.press("Enter");
+  await expect(page.getByText("Nothing found.")).toBeVisible();
+});
+
+test("rude words, phone numbers and blank photos are stopped where they are typed", async ({ page }) => {
+  await noTiles(page);
+  await page.goto("/#/report/animals");
+  await page.locator(".leaflet-container").press("Enter");
+  const place = page.getByLabel("Street or landmark");
+  await place.fill("Some sh1t lane");
+  await next(page);
+  await expect(page.getByText("Please use polite words.")).toBeVisible();
+  await place.fill("Call 077 123 4567");
+  await expect(page.getByText("Leave out phone numbers and emails.")).toBeVisible();
+  await place.fill("Temple Road");
+  if (!await page.locator("#council").inputValue()) { await page.locator("#district").selectOption("colombo"); await page.locator("#council").selectOption("cmb"); }
+  await next(page);
+  await page.locator("#photo").setInputFiles(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 400; return c.toDataURL("image/png").split(",")[1]!; }).then((b) => ({ name: "dark.png", mimeType: "image/png", buffer: Buffer.from(b, "base64") })));
+  await expect(page.getByRole("alert")).toContainText("blank or too dark");
+});
+
+test("the board on the front page keeps one height, moves slowly, and a dot stops it", async ({ browser }) => {
+  const page = await (await browser.newContext({ locale: "en-GB", reducedMotion: "no-preference", viewport: { width: 390, height: 844 } })).newPage();
+  await page.clock.install();
+  await page.goto("/");
+  await expect(page.locator(".live li").first()).toBeVisible();
+  const height = async () => (await page.locator(".stand").boundingBox())!.height, first = await height();
+  await page.clock.runFor(2500);
+  await expect(page.locator(".boards .on .sign-en")).toHaveText("Pothole or damaged road");
+  await page.clock.runFor(2000);
+  await expect(page.locator(".boards .on .sign-en")).toHaveText("Street light not working");
+  expect(await height()).toBe(first);
+  await page.getByRole("button", { name: "That blocked drain" }).click();
+  await page.clock.runFor(20_000);
+  await expect(page.locator(".boards .on .sign-en")).toHaveText("Blocked drain or canal");
+  expect(await height()).toBe(first);
+  await page.context().close();
+});
+
+test("progress opens inside the map, without leaving it", async ({ page }) => {
+  await noTiles(page);
+  await page.goto("/#/map/colombo");
+  await page.getByRole("button", { name: "Show the list" }).click();
+  await page.locator(".issue").first().click();
+  await page.getByRole("button", { name: "See progress" }).click();
+  await expect(page.locator(".history")).toContainText("Report received");
+  expect(page.url()).toContain("#/map/colombo");
+  await page.getByRole("button", { name: "Hide progress" }).click();
+  await expect(page.locator(".history")).toHaveCount(0);
+});
+
+test("a guest asks a council, and an officer's answer comes back to that phone", async ({ page, browser }) => {
+  await page.goto("/#/ask/idea");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Choose the council.")).toBeVisible();
+  await page.getByLabel("District").selectOption("colombo");
+  await page.getByLabel("Council", { exact: true }).selectOption("cmb");
+  await page.getByLabel("Your message").fill("Please plant shade trees along Marine Drive.");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.locator(".talks")).toContainText("Waiting for an answer");
+  const staff = await (await browser.newContext({ locale: "en-GB" })).newPage();
+  await signIn(staff, "officer");
+  await staff.getByRole("link", { name: "Messages" }).first().click();
+  const card = staff.locator(".notes li").filter({ hasText: "Marine Drive" });
+  await expect(card).toContainText("Guest");
+  await card.getByLabel("Your answer").fill("Good idea. We plant in October.");
+  await card.getByRole("button", { name: "Send answer" }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".talks")).toContainText("We plant in October.");
+});
+
+test("one council's results open from the table, and its news from the front page", async ({ page }) => {
+  await page.goto("/#/results");
+  await page.getByRole("link", { name: "Kandy", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Council" })).toHaveValue("kan");
+  await expect(page.getByRole("heading", { name: "What each team fixed" })).toBeVisible();
+  await expect(page.locator(".league")).toHaveCount(0);
+  await page.goto("/");
+  await page.getByRole("link", { name: "All council news" }).click();
+  await page.getByRole("combobox", { name: "District" }).selectOption("galle");
+  await expect(page.getByRole("heading", { name: "Harbour road flooded after rain" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Drain cleaning on Lake Road" })).toHaveCount(0);
+});
+
+test("a report sent by mistake can be taken back", async ({ page }) => {
+  await fillReport(page, "Mistaken corner", { x: 230, y: 220 }, "Broken bus stop");
+  await sendIt(page);
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Take this report back" }).click();
+  await expect(page.getByText("The citizen took it back.")).toBeVisible();
+});

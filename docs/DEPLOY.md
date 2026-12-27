@@ -57,7 +57,7 @@ Until someone sets up two-step sign-in, anyone with their password could set it 
 **Clear the practice complaints before launch.** This deletes every complaint, so use it only before the first real one:
 
 ```sql
-truncate app.events, app.messages, app.photos, app.reports, app.issues;
+truncate app.notes, app.events, app.messages, app.photos, app.reports, app.issues;
 ```
 
 ## 5. Backups
@@ -108,4 +108,4 @@ The count and dates stay; the photo, words, messages, private link and exact pla
 - Native speakers checking the Sinhala and Tamil
 - Each council's agreement to receive complaints this way, with its own deadlines and public holidays
 
-Known limits: staff and citizens see updates only inside the app, because nothing is emailed or texted. The map uses OpenStreetMap's shared service, which suits light use only. The free project sleeps after a week without use.
+Known limits: staff and citizens see updates only inside the app, because nothing is emailed or texted. A phone shows alerts only while the site is open in it. The map and the place search use OpenStreetMap's shared services, which suit light use only. The free project sleeps after a week without use.

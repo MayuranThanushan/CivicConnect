@@ -1,0 +1,7 @@
+// Where the website goes on Cloudflare: only the files that "npm run build" makes, no server code.
+{
+  "name": "civicconnect",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "assets": { "directory": "./dist" }
+}

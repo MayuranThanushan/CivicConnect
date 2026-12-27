@@ -9,7 +9,7 @@ These steps have not been tried on a live account yet. The app has only been tes
 3. Under **Authentication**, keep new sign-ups **on**, because citizens make their own accounts. Turn **email confirmation on**, set the minimum password length to 10, and check that authenticator-app (TOTP) two-step sign-in is on.
 4. In the API settings, copy the **project URL** and the **publishable (or anon) key**. Never use the secret or service_role key in this app.
 
-**Email.** Supabase's built-in sender is only for testing. Before real people register, connect a free email service under the custom SMTP settings. Without it, confirmation and password emails will not reach them. Guests can still file complaints.
+**Email.** Supabase's built-in sender only reaches people in your own Supabase team, two emails an hour. That is enough to register yourself as the first administrator, using the email you signed up to Supabase with. Before anyone else registers, connect a free email service under the custom SMTP settings. Guests can still file complaints without it.
 
 ## 2. Website (Cloudflare)
 
@@ -20,10 +20,10 @@ These steps have not been tried on a live account yet. The app has only been tes
    VITE_SUPABASE_KEY=YOUR-PUBLISHABLE-KEY
    VITE_CONTACT_EMAIL=YOUR-PROJECT-ADDRESS
    ```
-2. Run `npm run check`, then `npm run build`.
-3. Create a free Cloudflare account. In **Workers & Pages**, create a project by uploading files, and choose the `dist` folder.
-
-4. In Supabase, under **Authentication > URL Configuration**, set the **Site URL** to the address Cloudflare gives you, and add it to the allowed redirect addresses. Email links go there.
+2. Create a free Cloudflare account and confirm its email. Under **Workers & Pages**, choose your `workers.dev` name. It becomes part of the public address, so do not use your own email name.
+3. Run `npm run check`, then `npm run build`.
+4. Run `npx wrangler@4 login` and allow it in the browser. Then run `npx wrangler@4 deploy`. It uploads `dist` as `wrangler.jsonc` describes, and prints the address. After every change, run `npm run build` and `npx wrangler@4 deploy` again.
+5. In Supabase, under **Authentication > URL Configuration**, set the **Site URL** to the address Cloudflare gives you, and add it to the allowed redirect addresses. Email links go there.
 
 ## 3. The first administrator
 
@@ -135,4 +135,4 @@ The count and dates stay; the photo, words, messages, private link and exact pla
 - Native speakers checking the Sinhala and Tamil
 - Each council's agreement to receive complaints this way, with its own deadlines and public holidays
 
-Known limits: staff and citizens see updates only inside the app, until email, text or phone alerts are connected. The map and the place search use OpenStreetMap's shared services, which suit light use only. The free project sleeps after a week without use.
+Known limits: staff and citizens see updates only inside the app, until email, text or phone alerts are connected. The map and the place search use OpenStreetMap's shared services, which suit light use only. The free project sleeps after a week with little use. Supabase sends an email first, and it can be woken in the dashboard.

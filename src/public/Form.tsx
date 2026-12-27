@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { codeOf, rpc, signedIn, staffRpc, type Category, type Nearby } from "../api.ts";
+import { codeOf, DEPARTMENTS, rpc, signedIn, staffRpc, type Category, type Nearby } from "../api.ts";
 import { Icon } from "../icons.tsx";
-import { districtAt, enoughWords, goodPlace, goodWords } from "../check.ts";
+import { badPlace, badText, districtAt, enoughWords } from "../check.ts";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
-import { councilName, covers, guess, placeName, usePlaces, type Point } from "../places.ts";
+import { councilName, covers, findMe, guess, placeName, refusedLocation, usePlaces, type Point } from "../places.ts";
 import { Board } from "../sign.tsx";
 import { Safe, Title, toast } from "../ui.tsx";
+import { PlaceSearch } from "./PlaceSearch.tsx";
 import { draft, newToken, remember, saveDraft, savePhotos } from "./saved.ts";
 import type { Page } from "./Site.tsx";
 
@@ -25,7 +26,7 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
   const [place, setPlace] = useState(kept?.place ?? ""), [description, setDescription] = useState(kept?.description ?? "");
   const [photos, setPhotos] = useState<string[]>(kept?.photos ?? []), [near, setNear] = useState<Nearby[]>([]);
   const [busy, setBusy] = useState<"" | "photo" | "sending" | "locating">("");
-  const [error, setError] = useState(""), [tried, setTried] = useState(0), [guessed, setGuessed] = useState(false), [noLocation, setNoLocation] = useState(""), [rough, setRough] = useState(0), [handOver, setHandOver] = useState(""), [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState(""), [tried, setTried] = useState(0), [guessed, setGuessed] = useState(false), [noLocation, setNoLocation] = useState(""), [rough, setRough] = useState(0), [sure, setSure] = useState(0), [look, setLook] = useState<(Point & { zoom: number }) | null>(null), [handOver, setHandOver] = useState(""), [waiting, setWaiting] = useState(false);
   const alert = useRef<HTMLParagraphElement>(null), [turn, setTurn] = useState(0);
   const council = places?.councils.find((c) => c.id === councilId), info = places?.categories.find((c) => c.code === category);
   const far = Boolean(council && point && !covers(council, point));
@@ -65,21 +66,21 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
     } catch (e) { setBusy(""); if (codeOf(e) === "changed") setNear((list) => list.filter((x) => x.id !== n.id)); setError(w[codeOf(e)]); }
   }
   function pick(p: Point & { exact?: boolean }) {
-    setPoint(p); setNoLocation(""); setRough(0);
+    setPoint(p); setNoLocation(""); setRough(0); setSure(0);
     if (only || (councilId && !guessed)) return;
     const c = places && guess(places, p);
     if (c) { setDistrict(c.district); setCouncil(c.id); setGuessed(true); }
   }
-  function locate() {
-    const bad = () => { setBusy(""); setNoLocation(w.noLocation); };
-    if (!navigator.geolocation) return bad();
-    setBusy("locating");
-    navigator.geolocation.getCurrentPosition(({ coords: c }) => {
-      setBusy("");
-      const p = { lat: c.latitude, lng: c.longitude, exact: true };
-      if (!districtAt(p)) return setNoLocation(w.abroad);
-      pick(p); setRough(c.accuracy > 150 ? Math.round(c.accuracy / 50) * 50 : 0);
-    }, bad, { enableHighAccuracy: true, timeout: 15_000 });
+  async function locate() {
+    setBusy("locating"); setNoLocation("");
+    try {
+      const me = await findMe((m) => setNoLocation(w.finding.replace("{0}", String(Math.max(5, Math.round(m))))));
+      if (!districtAt(me)) setNoLocation(w.abroad);
+      // A computer often knows only the town. A pin there would be wrong, so only the map moves.
+      else if (me.accuracy > 1000) { setLook({ ...me, zoom: me.accuracy > 8000 ? 11 : 14 }); setNoLocation(w.onlyArea.replace("{0}", String(Math.max(1, Math.round(me.accuracy / 1000))))); }
+      else { pick({ lat: me.lat, lng: me.lng, exact: true }); setSure(me.accuracy); setRough(me.accuracy > 60 ? Math.round(me.accuracy / 10) * 10 : 0); }
+    } catch (e) { setNoLocation(refusedLocation(e) ? w.locOff : w.noLocation); }
+    setBusy("");
   }
   async function choose(file: File | undefined) {
     if (!file) return;
@@ -87,10 +88,11 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
     try { const p = await shrinkPhoto(file); if (photos.includes(p)) setError(w.samePhoto); else setPhotos((list) => [...list, p].slice(0, 3)); } catch (e) { setError(w[codeOf(e)]); }
     setBusy("");
   }
+  const said = (k: ReturnType<typeof badPlace>) => k && w[k as "rude"];
   /** What is wrong in a step, by the id of the field it belongs to. */
   const wrongs = (n: number): Record<string, string> => Object.fromEntries((n === 1 ? [["find", !category && w.needType]]
-    : n === 2 ? [["spot", !point ? w.needPin : !districtAt(point) ? w.atSea : ""], [district ? "council" : "district", !council && w.needCouncil], ["council", far && w.outside_area], ["place", !goodWords(place) ? w.noLinks : !goodPlace(place) && w.needPlace]]
-    : n === 3 ? [["more", !goodWords(description) ? w.noLinks : category === "other" && !enoughWords(description) && w.needWords]] : []).filter(([, m]) => m) as [string, string][]);
+    : n === 2 ? [["spot", !point ? w.needPin : !districtAt(point) ? w.atSea : ""], [district ? "council" : "district", !council && w.needCouncil], ["council", far && w.outside_area], ["place", said(badPlace(place))]]
+    : n === 3 ? [["more", said(badText(description)) || (category === "other" && !enoughWords(description) && w.needWords)]] : []).filter(([, m]) => m) as [string, string][]);
   // Nothing is marked wrong until the person tries to go on. After that, each mark goes away as soon as it is put right.
   const wrong = tried === step ? wrongs(step) : {};
   const mark = (id: string) => ({ "aria-invalid": Boolean(wrong[id]), "aria-describedby": wrong[id] && `${id}-wrong` });
@@ -129,36 +131,38 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
   const options = places?.councils.filter((c) => c.district === district) ?? [], desk = options.find((c) => c.kind === "desk");
   const pinned = point && districtAt(point), elsewhere = council && pinned && pinned !== council.district ? places?.districts.find((d) => d.id === pinned) : undefined;
   const word = search.trim().toLowerCase(), shown = (places?.categories ?? []).filter(({ code }) => !word || w[code].toLowerCase().includes(word));
+  const groups = DEPARTMENTS.map((d) => ({ d, list: shown.filter((c) => c.department === d) })).filter((g) => g.list.length);
   const heads = [w.type, w.where, w.details, w.check];
   return <>
-    <div className="filing"><div data-early={step < 4 || undefined}><Title>{staff ? "New complaint by phone or in person" : w.nav_report}</Title>
+    <div className="filing"><div data-early={step < 4 || undefined}><Title>{staff ? "Take a call" : w.nav_report}</Title>{staff && <p className="lead">Write down a problem someone reports by phone or in person.</p>}
     <ol className="progress" aria-hidden="true">{heads.map((h, i) => <li key={h} className={i < step ? "on" : ""} />)}</ol>
     {failed && <p className="err" role="alert">{w.offline} <button className="link" onClick={retry}>{w.retry}</button></p>}
     {kept && <div className="note blue row"><span>{w.draft}</span><button className="alt push" onClick={() => { saveDraft(null); setKept(null); setToken(newToken()); setPhotos([]); setCategory(first ?? null); setDistrict(""); setCouncil(""); setPoint(null); setPlace(""); setDescription(""); go(first ? 2 : 1); }}>{w.startOver}</button></div>}
-    <section className="card"><p className="small mute">{w.stepOf.replace("{0}", String(step))}</p><h2 ref={heading} tabIndex={-1}>{heads[step - 1]}</h2>
+    <section className="card"><p className="small mute">{w.stepOf.replace("{0}", String(step))}{step < 4 && ` · ${w.mustNote}`}</p><h2 className={step === 1 ? "must" : undefined} ref={heading} tabIndex={-1}>{heads[step - 1]}</h2>
 
     {step === 1 && <><div className="search"><Icon name="search" /><input id="find" type="search" {...mark("find")} aria-label={w.find} placeholder={w.find} value={search} onChange={(e) => setSearch(e.target.value)} /></div>{Wrong("find")}
-      <fieldset><legend className="hidden">{w.type}</legend><div className="pick">{shown.map(({ code }) => <label key={code}><input type="radio" name="category" checked={category === code} onChange={() => { setCategory(code); setError(""); }} /><Icon name={code} /><span>{w[code]}</span></label>)}</div></fieldset>
+      <fieldset aria-required="true" role="radiogroup"><legend className="hidden">{w.type}</legend>{groups.map(({ d, list }) => <div key={d} className="kind"><h3>{w[`d_${d}`]}</h3><div className="pick">{list.map(({ code }) => <label key={code}><input type="radio" name="category" checked={category === code} onChange={() => { setCategory(code); setError(""); }} /><Icon name={code} /><span>{w[code]}</span></label>)}</div></div>)}</fieldset>
       {places && shown.length === 0 && <p className="mute">{w.noMatch} <button className="link" onClick={() => setSearch("")}>{w.all}</button></p>}</>}
 
-    {step === 2 && <><button className="alt" disabled={busy === "locating" || !places} onClick={locate}><Icon name="locate" />{busy === "locating" ? w.wait : w.locate}</button>
-      <p className="small warn after" role="status">{noLocation || (rough ? w.rough.replace("{0}", String(rough)) : "")}</p>
-      <p className="lab">{w.tap}</p>
-      <div className="mapbox" id="spot" tabIndex={-1} {...mark("spot")}><Safe w={w}><Suspense fallback={w.wait}><MapPicker council={council} value={point} onPick={pick} label={w.tap} /></Suspense></Safe></div>{Wrong("spot")}
-      {!only && <div className="two-fields"><div><label htmlFor="district">{w.district}</label><select id="district" {...mark("district")} value={district} onChange={(e) => { setDistrict(e.target.value); setCouncil(""); setGuessed(false); }}><option value="">{w.choose}</option>{places?.districts.map((d) => <option key={d.id} value={d.id}>{placeName(d, lang)}</option>)}</select>{Wrong("district")}</div>
-        <div><label htmlFor="council">{w.council}</label><select id="council" {...mark("council")} value={councilId} disabled={!district} onChange={(e) => { setCouncil(e.target.value); setGuessed(false); }}><option value="">{w.choose}</option>{options.map((c) => <option key={c.id} value={c.id}>{councilName(c, w, lang)}</option>)}</select>{Wrong("council")}</div></div>}
+    {step === 2 && <><div className="seek"><PlaceSearch w={w} lang={lang} places={places} onLook={(p) => { setNoLocation(""); setLook(p); }} onPin={(p, name) => { pick({ ...p, exact: true }); if (!place) setPlace(name.slice(0, 120)); }} />
+        <button type="button" className="alt" disabled={busy === "locating" || !places} onClick={() => void locate()}><Icon name="locate" />{busy === "locating" ? w.wait : w.locate}</button></div>
+      <p className="small warn" role="status">{noLocation || (rough ? w.rough.replace("{0}", String(rough)) : "")}</p>
+      <p className="lab must">{w.tap}</p>
+      <div className="mapbox" id="spot" tabIndex={-1} {...mark("spot")}><Safe w={w}><Suspense fallback={w.wait}><MapPicker council={council} value={point} sure={sure} look={look} onPick={pick} label={w.tap} /></Suspense></Safe></div>{Wrong("spot")}
+      {!only && <div className="two-fields"><div><label htmlFor="district">{w.district}</label><select id="district" aria-required="true" {...mark("district")} value={district} onChange={(e) => { setDistrict(e.target.value); setCouncil(""); setGuessed(false); }}><option value="">{w.choose}</option>{places?.districts.map((d) => <option key={d.id} value={d.id}>{placeName(d, lang)}</option>)}</select>{Wrong("district")}</div>
+        <div><label htmlFor="council">{w.council}</label><select id="council" aria-required="true" {...mark("council")} value={councilId} disabled={!district} onChange={(e) => { setCouncil(e.target.value); setGuessed(false); }}><option value="">{w.choose}</option>{options.map((c) => <option key={c.id} value={c.id}>{councilName(c, w, lang)}</option>)}</select>{Wrong("council")}</div></div>}
       <p className="small warn" role="status">{wrong.council ? "" : far ? w.outside_area : guessed ? w.guessed : elsewhere ? w.otherDistrict.replace("{0}", placeName(elsewhere, lang)) : ""}</p>
       {!only && desk && <p className="small mute">{w.councilHelp.replace("{0}", councilName(desk, w, lang))}</p>}
       {near.length > 0 && <div className="note" role="status"><b>{w.near}</b>
         {near.map((n) => <div className="near" key={n.id}><span>{w[n.category]}<br /><span className="small">{n.metres} {w.metres} · {w.people}: {n.people}</span></span><button disabled={busy !== ""} onClick={() => join(n)}>{w.nearYes}</button></div>)}
         <p className="small">{w.nearNo}</p></div>}
-      <label htmlFor="place">{w.place}</label><input id="place" {...mark("place")} maxLength={120} value={place} onChange={(e) => setPlace(e.target.value)} autoComplete="off" />{Wrong("place")}</>}
+      <label htmlFor="place">{w.place}</label><input id="place" aria-required="true" {...mark("place")} maxLength={120} placeholder={w.placeHelp} value={place} onChange={(e) => setPlace(e.target.value)} autoComplete="off" />{Wrong("place")}</>}
 
     {step === 3 && <><p className="lab">{w.photo}</p>
-      {photos.length > 0 && <div className="thumbs">{photos.map((p, i) => <figure key={i}><span className="shot"><img src={photoUrl(p)} alt={i ? `${w.yourPhoto} ${i + 1}` : w.yourPhoto} /></span><button type="button" className="off" aria-label={w.dropPhoto} onClick={() => setPhotos(photos.filter((_, n) => n !== i))}><Icon name="x" /></button></figure>)}</div>}
-      {photos.length < 3 && <div className="after"><input className="file" type="file" id="photo" accept="image/*" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} /><label className="drop" htmlFor="photo"><Icon name="camera" />{busy === "photo" ? w.wait : photos.length ? w.addPhoto : w.take}<span className="small mute">{w.photoMax}</span></label></div>}
+      <div className="trio">{photos.map((p, i) => <figure key={i}><span className="shot"><img src={photoUrl(p)} alt={i ? `${w.yourPhoto} ${i + 1}` : w.yourPhoto} /></span><button type="button" className="off" aria-label={w.dropPhoto} onClick={() => setPhotos(photos.filter((_, n) => n !== i))}><Icon name="x" /></button></figure>)}
+        {photos.length < 3 && <div><input className="file" type="file" id="photo" accept="image/*" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} /><label className="drop" htmlFor="photo"><Icon name="camera" /><b>{busy === "photo" ? w.wait : photos.length ? w.addPhoto : w.take}</b><span className="small mute">{w.photoMax}</span></label></div>}</div>
       <p className="small mute">{w.warn}</p>
-      <label htmlFor="more">{w.desc}</label><textarea id="more" {...mark("more")} rows={4} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />{Wrong("more")}{description.length > 800 && <p className="small mute nums">{description.length} / 1000</p>}</>}
+      <label htmlFor="more">{w.desc}</label><textarea id="more" aria-required={category === "other"} {...mark("more")} rows={4} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />{Wrong("more")}{description.length > 800 && <p className="small mute nums">{description.length} / 1000</p>}</>}
 
     {step === 4 && council && category && info && <><dl className="check"><Line n={1} name={w.problem}><span className="row">{w[category]}</span></Line>
       <Line n={2} name={w.where}>{place}<div className="small mute">{w.goesTo}: {councilName(council, w, lang)}, {w[`d_${info.department}`]}</div></Line>

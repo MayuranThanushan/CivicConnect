@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ranked } from "../src/public/Results.tsx";
+import { ranked } from "../src/public/rank.ts";
 
 const c = (id: string, received: number, fixed: number, days: number | null) => ({ id, received, open: received - fixed, fixed, days });
 const rows = [c("big", 40, 20, 6), c("good", 10, 9, 4), c("quick", 8, 4, 2), c("stuck", 6, 0, null), c("tiny", 1, 1, 0.5)];

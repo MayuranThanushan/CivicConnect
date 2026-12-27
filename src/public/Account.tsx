@@ -1,15 +1,16 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { codeOf, rpc, sendResetLink, setPassword, signIn, signOut, signUp, staffRpc, type Account, type ErrorCode, type MyReport } from "../api.ts";
-import { goodEmail, goodName, goodPassword, phoneLK } from "../check.ts";
+import { badText, goodEmail, goodName, goodPassword, phoneLK } from "../check.ts";
 import { Icon, Tile, type IconName } from "../icons.tsx";
 import { nameOf, usePlaces } from "../places.ts";
 import { Board } from "../sign.tsx";
 import { dayIn, Skeleton, Title, toast, useFresh, useLoad } from "../ui.tsx";
 import { TwoStep } from "../staff/TwoStep.tsx";
-import { forgetAll, mine } from "./saved.ts";
+import { forgetAll, mine, myNotes } from "./saved.ts";
 import { Road } from "./Track.tsx";
 import type { Page } from "./Site.tsx";
 
+const badName = (s: string, w: Page["w"]) => !goodName(s) && (badText(s) === "rude" ? w.rude : w.badName);
 type Checks = Record<string, string | false | undefined>;
 /** Runs a form's work once at a time. First it checks the fields; each problem is shown beside its own field. */
 function useWork(w: Page["w"], checks: () => Checks = () => ({})) {
@@ -49,7 +50,7 @@ export function SignIn({ w }: Page) {
 }
 
 export function SignUp({ w }: Page) {
-  const [name, setName] = useState(""), [email, setEmail] = useState(""), [password, setPass] = useState(""), [sent, setSent] = useState(false), work = useWork(w, () => ({ name: !goodName(name) && w.badName, email: !goodEmail(email) && w.badEmail, password: !goodPassword(password, email) && w.badPass }));
+  const [name, setName] = useState(""), [email, setEmail] = useState(""), [password, setPass] = useState(""), [sent, setSent] = useState(false), work = useWork(w, () => ({ name: badName(name, w), email: !goodEmail(email) && w.badEmail, password: !goodPassword(password, email) && w.badPass }));
   if (sent) return <Panel w={w}><Title>{w.register}</Title><p role="status">{w.checkEmail}</p></Panel>;
   return <Panel w={w}><form noValidate onSubmit={work.run(async () => { if (await signUp(email.trim(), password, name.trim())) location.hash = "#/account"; else setSent(true); })}><Title>{w.register}</Title><p className="lead">{w.acct_p}</p>
     <Field id="name" wrong={work.wrong} label={w.name} required maxLength={80} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} help={w.phoneHelp} />
@@ -82,9 +83,9 @@ export function MyAccount({ w, lang, me, part }: Page & { me: Account | null; pa
   useFresh(reload);
   const link = (to: string, icon: IconName, text: string, n?: number) => <a href={`#/account${to}`} aria-current={part === to.slice(1) ? "page" : undefined}><Icon name={icon} />{text}{n ? <span className="count">{n}</span> : null}</a>;
   return <div className="me"><aside><p className="hi">{me ? w.hi.replace("{0}", me.name.split(" ")[0]!) : "\u00a0"}</p>
-    <nav aria-label={w.account}>{link("", "list", w.myComplaints, list?.filter((r) => !FINISHED.includes(r.status)).length)}{link("/details", "user", w.myDetails)}{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}
+    <nav aria-label={w.account}>{link("", "list", w.myComplaints, list?.filter((r) => !FINISHED.includes(r.status)).length)}<a href="#/ask"><Icon name="talk" />{w.nav_ask}</a>{link("/details", "user", w.myDetails)}{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}
       <button type="button" onClick={() => { void signOut(); location.hash = "#/"; }}><Icon name="out" />{w.signOut}</button></nav></aside>
-    <div>{part === "details" ? <Details w={w} /> : <Reports w={w} lang={lang} list={list} error={error} reload={reload} />}</div></div>;
+    <div>{part === "details" ? <Details w={w} staff={Boolean(me?.staff)} /> : <Reports w={w} lang={lang} list={list} error={error} reload={reload} />}</div></div>;
 }
 
 function Reports({ w, lang, list, error, reload }: Page & { list?: MyReport[]; error?: ErrorCode; reload: () => Promise<void> }) {
@@ -106,7 +107,7 @@ function Reports({ w, lang, list, error, reload }: Page & { list?: MyReport[]; e
   return <>
     <div className="head"><Title>{w.myComplaints}</Title><a className="btn go bigger push wide-only" href="#/report"><Icon name="plus" />{w.nav_report}</a></div>
     {error && <p className="err" role="alert">{w[error]} <button className="link" onClick={reload}>{w.retry}</button></p>}
-    {list && extra.length > 0 && <form className="note blue" onSubmit={work.run(async () => { await staffRpc("claim_reports", { p_tokens: extra.map((g) => g.token) }); forgetAll(); setGuest([]); await reload(); })}>
+    {list && extra.length > 0 && <form className="note blue" onSubmit={work.run(async () => { await staffRpc("claim_reports", { p_tokens: [...extra.map((g) => g.token), ...myNotes()].slice(0, 50) }); forgetAll(); setGuest([]); await reload(); })}>
       <b>{w.onPhone}: {extra.map((g) => g.ref).join(", ")}</b><p>{w.claimText}</p>{work.alert}<button disabled={work.busy}>{w.claim}</button></form>}
     {!list && !error && <Skeleton label={w.wait} />}
     {list?.length === 0 && extra.length === 0 && <div className="nothing"><p>{w.none}</p><a className="btn bigger" href="#/report">{w.nav_report}<Icon name="right" /></a></div>}
@@ -117,14 +118,15 @@ function Reports({ w, lang, list, error, reload }: Page & { list?: MyReport[]; e
   </>;
 }
 
-function Details({ w }: Pick<Page, "w">) {
+function Details({ w, staff }: Pick<Page, "w"> & { staff: boolean }) {
   const { data } = useLoad(() => staffRpc<Account>("my_account"), "me");
-  const [name, setName] = useState(""), [phone, setPhone] = useState(""), [done, setDone] = useState(false), work = useWork(w, () => ({ name: !goodName(name) && w.badName, phone: Boolean(phone.trim()) && !phoneLK(phone) && w.badPhone }));
+  const [name, setName] = useState(""), [phone, setPhone] = useState(""), [done, setDone] = useState(false), work = useWork(w, () => ({ name: badName(name, w), phone: Boolean(phone.trim()) && !phoneLK(phone) && w.badPhone }));
   useEffect(() => { if (data) { setName(data.name); setPhone(data.phone ?? ""); } }, [data]);
   return <><div className="head"><div><Title>{w.myDetails}</Title><p className="lead">{w.details_p}</p></div></div>
     {!data ? <Skeleton label={w.wait} /> : <form className="card slim" noValidate onSubmit={work.run(async () => { setDone(false); await staffRpc("save_account", { p_name: name, p_phone: phoneLK(phone) }); setDone(true); })}>
       <p className="lab">{w.email}</p><p>{data.email}</p>
       <Field id="name" wrong={work.wrong} label={w.name} required maxLength={80} autoComplete="name" value={name} onChange={(e) => { setName(e.target.value); setDone(false); }} />
       <Field id="phone" wrong={work.wrong} label={w.phone} type="tel" autoComplete="tel" placeholder="077 123 4567" value={phone} onChange={(e) => { setPhone(e.target.value); setDone(false); }} help={w.phoneHelp} />
-      {work.alert}<div className="row after"><button className="bigger" disabled={work.busy}>{w.save}</button><b role="status" className="saved">{done && w.saved}</b></div></form>}</>;
+      {work.alert}<div className="row after"><button className="bigger" disabled={work.busy}>{w.save}</button><b role="status" className="saved">{done && w.saved}</b></div></form>}
+    {data && !staff && <details className="card slim"><summary>{w.delAccount}</summary><p>{w.delText}</p><button type="button" className="danger" disabled={work.busy} onClick={() => { if (confirm(w.delSure)) void staffRpc("delete_account").then(() => { void signOut(); location.hash = "#/"; }, (e) => toast(w[codeOf(e)])); }}>{w.delAccount}</button></details>}</>;
 }

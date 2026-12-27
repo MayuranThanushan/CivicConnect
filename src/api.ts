@@ -1,4 +1,5 @@
-export const CATEGORIES = ["garbage_missed", "garbage_dumped", "road_damage", "street_light", "drain_blocked", "road_flooded", "footpath", "tree_danger", "mosquito", "public_toilet", "animals", "park_damage", "building", "other"] as const;
+export const CATEGORIES = ["garbage_missed", "garbage_dumped", "road_damage", "street_light", "drain_blocked", "road_flooded", "footpath", "tree_danger", "mosquito", "public_toilet", "animals", "park_damage", "building",
+  "road_sign", "manhole", "water_leak", "vehicle", "bus_stop", "bins", "burning", "sewage", "food", "market", "land", "noise", "posters", "cemetery", "other"] as const;
 export const DEPARTMENTS = ["waste", "roads", "lights", "health", "parks", "planning", "general"] as const;
 export const PRIORITIES = ["urgent", "high", "normal", "low"] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -16,18 +17,22 @@ export type CategoryInfo = { code: Category; department: Department; fix_days: n
 export type Places = { districts: District[]; councils: Council[]; categories: CategoryInfo[] };
 export type Account = { name: string; phone: string | null; email: string; staff: Role | null };
 type Basics = { ref: string; category: Category; council: string; status: Status; priority: Priority; created_at: string; due_at: string };
-export type Progress = Basics & { updated_at: string };
+export type Progress = Basics & { updated_at: string; department: Department; people: number; events: LogEntry[] };
 export type MyReport = Basics & { overdue: boolean; place: string; reply: boolean; answered: boolean };
 export type Message = { body: string; at: string; staff: boolean; internal?: boolean; name?: string | null };
 export type Report = Basics & { department: Department; place: string; description: string; events: LogEntry[]; photos: Photo[]; messages: Message[]; people: number; first: boolean; answered: boolean; rating: number | null; in_account: boolean };
 export type Nearby = { id: string; category: Category; created_at: string; people: number; metres: number };
 export type Spot = Basics & { id: string; fixed_at: string | null; people: number; lat: number; lng: number };
 export type Weeks = { week: string; received: number; fixed: number }[];
-export type Overview = { received: number; open: number; fixed: number; on_time: number; days: number | null; rating: number | null; rated: number; weeks: Weeks;
-  districts: { id: string; received: number; open: number; fixed: number }[]; councils: { id: string; received: number; open: number; fixed: number; days: number | null }[]; categories: { id: Category; received: number }[] };
+export type Overview = { received: number; open: number; fixed: number; late: number; working: number; on_time: number; days: number | null; rating: number | null; rated: number; weeks: Weeks;
+  districts: { id: string; received: number; open: number; fixed: number }[]; councils: { id: string; received: number; open: number; fixed: number; days: number | null }[]; categories: { id: Category; received: number; fixed: number }[];
+  departments: { id: Department; received: number; fixed: number; working: number; days: number | null }[]; done: { ref: string; category: Category; council: string; fixed_at: string; days: number; on_time: boolean; rating: number | null }[] };
+export type Activity = { working: number; fixed: number; happy: number; rows: { ref: string; category: Category; council: string; kind: EventKind; at: string }[] };
+export const NOTE_KINDS = ["question", "idea", "thanks"] as const;
+export type Note = { id: string; kind: (typeof NOTE_KINDS)[number]; council: string; body: string; created_at: string; reply: string | null; done_at: string | null; name?: string | null; author?: string | null };
 export type NoticeKind = "info" | "works" | "warning";
 export type Notice = { id: string; council: string | null; kind: NoticeKind; title: string; body: string; ends_on: string; created_at: string; author?: string | null; ended?: boolean };
-export type Alerts = { unread: number; rows: { id: string; ref: string; category: Category; kind: EventKind | "message"; note: string | null; at: string; unread: boolean }[] };
+export type Alerts = { unread: number; rows: { id: string; ref: string | null; category: Category | null; kind: EventKind | "message" | "note_new" | "note_reply" | "notice"; note: string | null; at: string; unread: boolean }[] };
 export type Insights = { weeks: Weeks; received: [number, number]; fixed: [number, number]; days: [number | null, number | null]; unassigned: number; districts: { id: string; open: number }[] | null;
   crew: { id: string; name: string; department: Department; council: string; open: number; overdue: number; fixed: number }[]; recent: { id: string; ref: string; category: Category; kind: EventKind; note: string | null; at: string; actor: string | null }[] };
 export type View = "new" | "open" | "waiting" | "closed" | "active" | "all";
@@ -49,8 +54,8 @@ export type StaffRow = { id: string; name: string; email: string | null; role: R
 
 const BASE: string = import.meta.env.VITE_SUPABASE_URL ?? "";
 const KEY: string = import.meta.env.VITE_SUPABASE_KEY ?? "";
-const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "guest_limit", "already", "not_found", "not_allowed", "changed", "two_step", "taken", "no_account"] as const;
-export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "slow_down" | "weak" | "bigPhoto" | "smallPhoto" | "unknown";
+const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "guest_limit", "already", "not_found", "not_allowed", "changed", "two_step", "taken", "no_account", "rude", "paused", "too_many_notes"] as const;
+export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "slow_down" | "weak" | "bigPhoto" | "smallPhoto" | "blankPhoto" | "unknown";
 export class ApiError extends Error { constructor(public code: ErrorCode) { super(code); } }
 export const codeOf = (e: unknown): ErrorCode => (e instanceof ApiError ? e.code : "unknown");
 

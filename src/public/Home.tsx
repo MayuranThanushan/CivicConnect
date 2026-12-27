@@ -1,46 +1,49 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CATEGORIES, rpc, type Notice, type Overview, type Spot } from "../api.ts";
+import { CATEGORIES, NOTE_KINDS, rpc, type Notice, type Overview, type Spot } from "../api.ts";
 import { Island } from "../charts.tsx";
 import { reference } from "../check.ts";
 import { Icon } from "../icons.tsx";
 import { nameOf, placeName, usePlaces } from "../places.ts";
 import { Board } from "../sign.tsx";
-import { agoIn, dateIn, dayIn, Title, useLoad } from "../ui.tsx";
-import { isLive } from "./Explore.tsx";
+import { dateIn, dayIn, Title, useLoad } from "../ui.tsx";
+import { Live } from "./Live.tsx";
+import { isLive } from "./rank.ts";
 import type { Page } from "./Site.tsx";
 
 const EMERGENCY = [["119", "em_police"], ["1990", "em_ambulance"], ["110", "em_fire"], ["117", "em_disaster"]] as const;
 const SEEN = [["h_1", "road_damage"], ["h_2", "street_light"], ["h_3", "drain_blocked"], ["h_4", "footpath"]] as const;
 
-/** Goes through the four problems once, in under five seconds, and comes back to the first. */
+/** Goes through the four problems once, slowly enough to read, and rests on the first. Waits while someone points at it, and a dot chooses one for good. */
 function useTurn() {
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState(0), [run, setRun] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches), [held, setHeld] = useState(false);
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timers = [1, 2, 3, 4].map((n) => setTimeout(() => setAt(n % SEEN.length), n * 1200));
-    return () => timers.forEach(clearTimeout);
-  }, []);
-  return at;
+    if (!run || held) return;
+    const timer = setTimeout(() => { const next = (at + 1) % SEEN.length; setAt(next); if (!next) setRun(false); }, 4000);
+    return () => clearTimeout(timer);
+  }, [at, run, held]);
+  return { at, choose: (n: number) => { setRun(false); setAt(n); }, hold: { onPointerEnter: () => setHeld(true), onPointerLeave: () => setHeld(false), onFocus: () => setHeld(true), onBlur: () => setHeld(false) } };
 }
+const COMMON = ["garbage_missed", "road_damage", "street_light", "drain_blocked", "garbage_dumped", "mosquito", "tree_danger", "road_flooded", "manhole", "animals", "burning"] as const;
 
 export function Home({ w, lang }: Page) {
-  const { places } = usePlaces(), ago = agoIn(lang), date = dateIn(lang), day = dayIn(lang), at = useTurn(), problem = SEEN[at]![1];
+  const { places } = usePlaces(), date = dateIn(lang), day = dayIn(lang), { at, choose, hold } = useTurn();
   const all = useLoad(() => rpc<Overview>("public_overview"), "overview").data, spots = useLoad(() => rpc<Spot[]>("public_issues"), "spots").data, notices = useLoad(() => rpc<Notice[]>("get_notices"), "notices").data;
   const names = Object.fromEntries(places?.districts.map((d) => [d.id, placeName(d, lang)]) ?? []);
-  const real = spots?.find((s) => s.category === problem && isLive(s.status));
-  const fixed = spots?.filter((s) => s.fixed_at && ["closed", "unconfirmed"].includes(s.status)).sort((a, b) => b.fixed_at!.localeCompare(a.fixed_at!)).slice(0, 5);
   return <>
     <section className="hero"><div className="wrap">
       <Title><span className="hidden">{w.h_1} {w.h_rest}</span><span aria-hidden="true"><span className="turn">{SEEN.map(([k], i) => <span key={k} className={i === at ? "on" : ""}>{w[k]}</span>)}</span>{w.h_rest}</span></Title>
       <div className="low"><div className="say"><p className="lead">{w.hero_p}</p>
         <a className="btn huge-btn" href="#/report">{w.nav_report}<Icon name="right" /></a>
         <Finder w={w} /></div>
-        <a className="stand" href={real ? `#/track/${real.ref}` : "#/report"}><Board key={problem} c={problem} top={<><b className="nums">{real?.ref ?? "CMB-1024"}</b><span>{real ? nameOf(places, real.council, w, lang) : w.example}</span></>}
-          foot={real && <><span>{w[`s_${real.status}`]}</span><span>{w.fixBy.replace("{0}", day(real.due_at))}</span></>} /></a></div>
+        <div className="stand" {...hold}><div className="boards">{SEEN.map(([key, c], i) => { const real = spots?.find((s) => s.category === c && isLive(s.status)), days = places?.categories.find((x) => x.code === c)?.fix_days ?? 5;
+          return <a key={key} className={i === at ? "on" : ""} href={real ? `#/track/${real.ref}` : `#/report/${c}`}><Board c={c} top={<><b className="nums">{real?.ref ?? "CMB-1024"}</b><span>{real ? nameOf(places, real.council, w, lang) : w.example}</span></>}
+            foot={<><span>{w[`s_${real?.status ?? "assigned"}`]}</span><span>{real ? w.fixBy.replace("{0}", day(real.due_at)) : w.aim.replace("{0}", String(days))}</span></>} /></a>; })}</div>
+          <div className="dots">{SEEN.map(([key], i) => <button key={key} aria-label={w[key]} aria-pressed={i === at} onClick={() => choose(i)} />)}</div></div></div>
     </div><div className="lane"><Hole /></div></section>
+    <Live w={w} lang={lang} />
 
     <section className="wrap"><h2>{w.cats_t}</h2>
-      <ul className="cats">{CATEGORIES.map((c) => <li key={c}><a href={`#/report/${c}`}><Icon name={c} />{w[c]}</a></li>)}</ul></section>
+      <ul className="cats">{COMMON.map((c) => <li key={c}><a href={`#/report/${c}`}><Icon name={c} />{w[c]}</a></li>)}<li><a className="every" href="#/report">{w.allProblems.replace("{0}", String(CATEGORIES.length))}<Icon name="right" /></a></li></ul></section>
 
     <section className="wrap"><h2>{w.how_t}</h2>
       <ol className="ways">
@@ -56,8 +59,8 @@ export function Home({ w, lang }: Page) {
     </div></section>}
 
     <section className="wrap pair">
-      {notices && notices.length > 0 && <div><h2>{w.news_t}</h2><ul className="news">{notices.slice(0, 3).map((n) => <li key={n.id}><span className={`tag ${n.kind}`}>{w[`nk_${n.kind}`]}</span><h3>{n.title}</h3><p>{n.body}</p><span className="small mute">{n.council ? nameOf(places, n.council, w, lang) : w.country} · {w.until} {date(n.ends_on)}</span></li>)}</ul></div>}
-      {fixed && fixed.length > 0 && <div><h2>{w.recent_t}</h2><ul className="lines">{fixed.map((s) => <li key={s.id}><a href={`#/track/${s.ref}`}><span className="okay"><Icon name="check" /></span><span><b>{w[s.category]}</b><span className="small mute">{nameOf(places, s.council, w, lang)} · {ago(s.fixed_at!)}</span></span></a></li>)}</ul></div>}
+      {notices && notices.length > 0 && <div><h2>{w.news_t}</h2><ul className="news">{notices.slice(0, 3).map((n) => <li key={n.id}><span className={`tag ${n.kind}`}>{w[`nk_${n.kind}`]}</span><h3>{n.title}</h3><p>{n.body}</p><span className="small mute">{n.council ? nameOf(places, n.council, w, lang) : w.country} · {w.until} {date(n.ends_on)}</span></li>)}</ul><a className="more-link" href="#/news">{w.news_all}<Icon name="right" /></a></div>}
+      <div className="talk"><h2>{w.ask_t}</h2><p>{w.ask_p}</p><div className="row">{NOTE_KINDS.map((k) => <a key={k} className="btn bigger" href={`#/ask/${k}`}><Icon name={k} />{w[`ask_${k}`]}</a>)}</div></div>
     </section>
 
     <section className="wrap pair"><div className="faq"><h2>{w.faq_t}</h2>{([1, 2, 3, 4, 5] as const).map((n) => <details key={n}><summary>{w[`q${n}`]}</summary><p>{w[`a${n}`]}</p></details>)}</div>

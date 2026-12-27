@@ -1,11 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { codeOf, rpc, type ErrorCode, type Progress, type Report } from "../api.ts";
+import { codeOf, rpc, type ErrorCode, type LogEntry, type Places, type Progress, type Report } from "../api.ts";
+import { badText } from "../check.ts";
 import type { Words } from "../i18n.ts";
-import { Icon } from "../icons.tsx";
+import { Icon, Tile } from "../icons.tsx";
 import { shrinkPhoto } from "../photo.ts";
 import { nameOf, usePlaces } from "../places.ts";
 import { dateIn, dayIn, PhotoPair, Skeleton, Title, toast, useLoad } from "../ui.tsx";
+import { Board } from "../sign.tsx";
 import { Finder } from "./Home.tsx";
+import { mine } from "./saved.ts";
 import type { Page } from "./Site.tsx";
 
 export const isOpen = (s: Report["status"]) => !["closed", "unconfirmed", "rejected", "fix_submitted"].includes(s);
@@ -19,6 +22,12 @@ function Stages({ status, w }: { status: Report["status"]; w: Words }) {
   const at = step(status), names = [w.s_submitted, w.s_assigned, w.s_in_progress, status === "unconfirmed" ? w.s_unconfirmed : w.s_closed];
   return <ol className="stages">{names.map((n, i) => <li key={i} className={i < at || at === 4 ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}><span className="dot">{(i < at || at === 4) && <Icon name="check" />}</span>{n}</li>)}</ol>;
 }
+/** Everything that has happened, newest first. */
+export function Steps({ events, w, lang, places }: Page & { events: LogEntry[]; places: Places | null }) {
+  const date = dateIn(lang);
+  const note = (kind: string, n: string | null) => !n ? "" : kind === "transferred" ? nameOf(places, n, w, lang) : w[`${kind === "assigned" ? "d_" : kind === "priority" ? "pr_" : "n_"}${n}` as keyof Words] ?? "";
+  return <ol className="time">{[...events].reverse().map((e, i) => { const n = note(e.kind, e.note); return <li key={i}><b>{w[`e_${e.kind}`]}</b>{n && <div>{n}</div>}<div className="small mute">{date(e.at, true)}</div></li>; })}</ol>;
+}
 /** One block of colour that answers the only question people come with: where is it now? */
 function State({ r, w, lang, children }: Page & { r: Progress; children?: React.ReactNode }) {
   const day = dayIn(lang), late = isOpen(r.status) && new Date(r.due_at) < new Date();
@@ -30,18 +39,21 @@ function State({ r, w, lang, children }: Page & { r: Progress; children?: React.
 export function Lookup({ w, lang, start }: Page & { start: string }) {
   const { places } = usePlaces(), date = dateIn(lang);
   const { data: r, error, reload } = useLoad(() => (start ? rpc<Progress>("check_ref", { p_ref: start }) : Promise.resolve(null)), start);
-  if (!start || error === "not_found") return <div className="ask-ref"><Title>{w.nav_track}</Title>{error && <p className="err after" role="alert">{w.noRef}</p>}<Finder w={w} plain /><p><a href="#/account">{w.myComplaints}</a></p></div>;
+  const here = mine().slice(0, 5);
+  if (!start || error === "not_found") return <div className="ask-ref"><section><Title>{w.nav_track}</Title><p className="lead">{w.trackHelp}</p>{error && <p className="err after" role="alert">{w.noRef}</p>}<Finder w={w} plain /><a className="more-link" href="#/account">{w.myComplaints}<Icon name="right" /></a></section>
+    {here.length ? <section className="card"><h2>{w.onPhone}</h2><ul className="lines">{here.map((r) => <li key={r.token}><a href={`#/t/${r.token}`}><Tile c={r.category} /><span><b>{w[r.category]}</b><span className="small mute nums">{r.ref}</span></span></a></li>)}</ul></section> : <div className="stand" aria-hidden="true"><Board c="road_damage" top={<><b className="nums">CMB-1024</b><span>{w.example}</span></>} /></div>}</div>;
   if (!r) return <><Title>{start}</Title>{error ? <><p className="err after" role="alert">{w[error]}</p><button className="alt" onClick={reload}>{w.retry}</button></> : <Skeleton label={w.wait} />}</>;
   return <><State r={r} w={w} lang={lang} />
-    <section className="card"><dl className="facts"><Fact name={w.council}>{nameOf(places, r.council, w, lang)}</Fact><Fact name={w.filed}>{date(r.created_at)}</Fact><Fact name={w.updated}>{date(r.updated_at, true)}</Fact></dl></section>
-    <p className="note blue">{w.refOnly} <a href="#/account">{w.myComplaints}</a></p></>;
+    <div className="split"><section className="card"><h2>{w.updates}</h2><Steps events={r.events} w={w} lang={lang} places={places} /></section>
+      <div><section className="card"><dl className="facts one"><Fact name={w.council}>{nameOf(places, r.council, w, lang)}</Fact><Fact name={w.department}>{w[`d_${r.department}`]}</Fact><Fact name={w.filed}>{date(r.created_at)}</Fact><Fact name={w.people}>{r.people}</Fact></dl></section>
+        <p className="note blue">{w.refOnly} <a href="#/account">{w.myComplaints}</a></p></div></div></>;
 }
 const Fact = ({ name, children }: { name: string; children: React.ReactNode }) => <div><dt>{name}</dt><dd>{children}</dd></div>;
 
 export function Track({ token, w, lang }: Page & { token: string }) {
   const { places } = usePlaces();
   const { data: r, error, reload } = useLoad(() => rpc<Report>("track_report", { p_token: token }), token);
-  const [busy, setBusy] = useState(false), [problem, setProblem] = useState<ErrorCode | null>(null), [copied, setCopied] = useState(false), [text, setText] = useState("");
+  const [busy, setBusy] = useState(false), [problem, setProblem] = useState<ErrorCode | null>(null), [copied, setCopied] = useState(false), [text, setText] = useState(""), [said, setSaid] = useState<ReturnType<typeof badText>>(null);
   const date = dateIn(lang), byLink = !/^[A-Z]{3,4}-\d+$/.test(token);
   useEffect(() => {
     const back = () => { if (document.visibilityState === "visible") void reload(); };
@@ -55,7 +67,7 @@ export function Track({ token, w, lang }: Page & { token: string }) {
     await reload(); setBusy(false);
     return ok;
   }
-  async function write(e: FormEvent) { e.preventDefault(); if (text.trim() && await act("send_message", { p_body: text })) setText(""); }
+  async function write(e: FormEvent) { e.preventDefault(); const bad = badText(text); setSaid(bad); if (!bad && text.trim() && await act("send_message", { p_body: text })) setText(""); }
   async function copy() {
     try { await navigator.clipboard.writeText(location.href); setCopied(true); } catch { prompt(w.keep, location.href); }
   }
@@ -80,18 +92,14 @@ export function Track({ token, w, lang }: Page & { token: string }) {
         {r.first && open && mine < 3 && <><input className="file" type="file" id="extra" accept="image/*" disabled={busy} onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ""; }} /><label className="btn alt" htmlFor="extra"><Icon name="camera" />{mine ? w.addPhoto : w.take}</label></>}</section>}
       {r.first && (writable || r.messages.length > 0) && <section className="card"><h2>{w.messages}</h2>
         <ol className="chat">{r.messages.map((m, i) => <li key={i} className={m.staff ? "" : "mine"}><p>{m.body}</p><span className="small mute">{m.staff ? w.council : w.you} · {date(m.at, true)}</span></li>)}</ol>
-        {writable && <form onSubmit={write}><label htmlFor="msg">{w.msg}</label><textarea id="msg" rows={2} maxLength={1000} required value={text} onChange={(e) => setText(e.target.value)} /><button className="after" disabled={busy}>{w.msgSend}</button></form>}</section>}
+        {writable && <form onSubmit={write}><label htmlFor="msg">{w.msg}</label><textarea id="msg" rows={2} maxLength={1000} required value={text} aria-invalid={Boolean(said)} aria-describedby={said ? "msg-wrong" : undefined} onChange={(e) => { setText(e.target.value); setSaid(null); }} />{said && <p id="msg-wrong" className="wrong" role="alert">{w[said]}</p>}<button className="after" disabled={busy}>{w.msgSend}</button></form>}</section>}
     </div><div>
       <section className="card"><dl className="facts one">{r.place && <Fact name={w.place}>{r.place}</Fact>}<Fact name={w.council}>{nameOf(places, r.council, w, lang)}</Fact><Fact name={w.department}>{w[`d_${r.department}`]}</Fact><Fact name={w.people}>{r.people}</Fact></dl>
         <a className="btn alt wide" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${w[r.category]}, ${r.ref}: ${link}`)}`}><Icon name="share" />{w.share}</a></section>
       {byLink && <section className="card"><p>{w.keep}</p><button className="alt" onClick={copy}>{copied ? w.copied : w.copy}</button></section>}
       <section className="card"><h2>{w.updates}</h2>
-        <ol className="time">{[...r.events].reverse().map((e, i) => { const n = note(e.kind, e.note); return <li key={i}><b>{w[`e_${e.kind}`]}</b>{n && <div>{n}</div>}<div className="small mute">{date(e.at, true)}</div></li>; })}</ol></section>
+        <Steps events={r.events} w={w} lang={lang} places={places} /></section>
+      {r.first && r.status === "submitted" && r.people === 1 && <button className="alt wide" disabled={busy} onClick={() => { if (confirm(w.withdrawSure)) void act("withdraw_report", {}); }}>{w.withdraw}</button>}
     </div></div>
   </>;
-  function note(kind: string, n: string | null) {
-    if (!n) return "";
-    if (kind === "transferred") return nameOf(places, n, w, lang);
-    return w[`${kind === "assigned" ? "d_" : kind === "priority" ? "pr_" : "n_"}${n}` as keyof Words] ?? "";
-  }
 }

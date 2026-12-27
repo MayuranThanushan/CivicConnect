@@ -52,9 +52,7 @@ async function prepare(pg: PGlite, sample: boolean) {
   for (const file of MIGRATIONS.filter((f) => !done.includes(f))) todo += `${sql(`migrations/${file}`)} insert into auth.applied values ('${file}');`;
   if (!started) todo += sql("places.sql") + PEOPLE + (sample ? readFileSync(new URL("./sample.sql", import.meta.url), "utf8") : "");
   // Kept apart, so a database made before these existed gets them too.
-  if (sample && !done.includes("sample-more.sql")) todo += `${readFileSync(new URL("./sample-more.sql", import.meta.url), "utf8")} insert into auth.applied values ('sample-more.sql');`;
-  if (sample && !done.includes("names.sql")) todo += `${readFileSync(new URL("./names.sql", import.meta.url), "utf8")} insert into auth.applied values ('names.sql');`;
-  if (sample && !done.includes("dates.sql")) todo += `${readFileSync(new URL("./dates.sql", import.meta.url), "utf8")} insert into auth.applied values ('dates.sql');`;
+  if (sample) for (const file of ["sample-more.sql", "names.sql", "dates.sql", "sample-notes.sql"].filter((f) => !done.includes(f))) todo += `${readFileSync(new URL(`./${file}`, import.meta.url), "utf8")} insert into auth.applied values ('${file}');`;
   if (todo) await pg.exec(`begin;${todo};commit;`);
 }
 

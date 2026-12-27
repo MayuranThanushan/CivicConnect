@@ -39,4 +39,7 @@ insert into app.categories (code, department, sort, fix_days, priority) values
   ('garbage_missed', 'waste', 1, 3, 'normal'), ('garbage_dumped', 'waste', 2, 3, 'normal'), ('road_damage', 'roads', 3, 10, 'normal'), ('street_light', 'lights', 4, 5, 'normal'),
   ('drain_blocked', 'roads', 5, 6, 'high'), ('road_flooded', 'roads', 6, 2, 'urgent'), ('footpath', 'roads', 7, 10, 'normal'), ('tree_danger', 'parks', 8, 4, 'urgent'),
   ('mosquito', 'health', 9, 4, 'high'), ('public_toilet', 'health', 10, 3, 'normal'), ('animals', 'health', 11, 5, 'normal'), ('park_damage', 'parks', 12, 10, 'low'),
-  ('building', 'planning', 13, 14, 'normal'), ('other', 'general', 14, 7, 'normal');
+  ('building', 'planning', 13, 14, 'normal'), ('other', 'general', 14, 7, 'normal'),
+  ('road_sign', 'roads', 15, 7, 'normal'), ('manhole', 'roads', 16, 2, 'urgent'), ('water_leak', 'roads', 17, 3, 'high'), ('vehicle', 'roads', 18, 10, 'low'), ('bus_stop', 'roads', 19, 10, 'normal'),
+  ('bins', 'waste', 20, 3, 'normal'), ('burning', 'health', 21, 2, 'high'), ('sewage', 'health', 22, 2, 'urgent'), ('food', 'health', 23, 3, 'high'), ('market', 'health', 24, 4, 'normal'), ('land', 'health', 25, 10, 'normal'),
+  ('noise', 'health', 26, 5, 'normal'), ('posters', 'planning', 27, 7, 'low'), ('cemetery', 'parks', 28, 10, 'normal');

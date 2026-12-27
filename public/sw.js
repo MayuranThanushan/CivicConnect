@@ -34,3 +34,9 @@ self.addEventListener("fetch", (e) => {
   if (e.request.mode === "navigate" && u.origin === location.origin && u.pathname === "/") e.respondWith(page(e.request));
   else if (ours(u)) e.respondWith(file(e.request));
 });
+// Pressing an alert opens the page it is about.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const to = String(e.notification.data ?? "");
+  e.waitUntil(clients.matchAll({ type: "window" }).then(async (all) => { const url = `/${to.startsWith("#/") ? to : ""}`; if (all[0]) { await all[0].focus(); await all[0].navigate(url).catch(() => {}); } else await clients.openWindow(url); }));
+});

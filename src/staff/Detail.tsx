@@ -51,7 +51,7 @@ export function Detail({ id, me, places, leave }: { id: string; me: Profile; pla
         <div><dt>Filed</dt><dd>{date(j.created_at, true)}</dd></div><div><dt>People reporting</dt><dd>{j.people}</dd></div>{j.reopened_count > 0 && <div><dt>Reopened</dt><dd>{j.reopened_count}×</dd></div>}
         {j.contact && <div><dt>Filed by</dt><dd>{j.contact.name || "Name not given"}{j.contact.phone && <><br /><a href={`tel:${j.contact.phone}`}>{j.contact.phone}</a></>}</dd></div>}</dl>
         {j.description && <p className="quote">{j.description}</p>}
-        {(j.photos?.length ?? 0) > 0 && <PhotoPair photos={j.photos} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: active ? "Photo appears here when the work is done" : w.noPhoto, close: "Close" }} />}
+        {(j.photos?.length ?? 0) > 0 && <PhotoPair photos={j.photos} veil={j.status === "submitted" ? "Not checked yet. Press to look." : undefined} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: active ? "Photo appears here when the work is done" : w.noPhoto, close: "Close" }} />}
         <div className="spot-map"><Suspense fallback={w.wait}><LiveMap marks={mark} label="Where it is" fit={j.id} /></Suspense></div>
         <a className="btn alt after" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${j.lat},${j.lng}`}><Icon name="pin" />Get directions</a></section>
 

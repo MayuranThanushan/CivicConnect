@@ -101,7 +101,7 @@ test("citizens open their own complaints from the account, and nobody else's", a
   await expect(db.call("track_report", { p_token: ref })).rejects.toThrow("not_found");
   await expect(db.call("my_reports")).rejects.toThrow();
   const { rows } = await db.pg.query<{ id: string }>("select id from app.issues where ref = $1", [ref]);
-  expect((await job(rows[0]!.id)).contact).toEqual({ name: "Local Citizen", phone: "0770000000" });
+  expect((await job(rows[0]!.id)).contact).toEqual({ name: "Nadeesha Perera", phone: "0770000000" });
   await db.call("assign_issue", { p_id: rows[0]!.id, p_department: "waste" }, officer);
   expect((await job(rows[0]!.id, waste)).contact).toBeNull();
 });

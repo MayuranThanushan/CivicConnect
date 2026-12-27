@@ -21,7 +21,7 @@ ${font("anek-latin", "U+0-FF,U+2013-2026")}${font("anek-tamil", "U+B80-BFF")}${f
 .foot{display:flex;gap:4mm;align-items:center;border-top:1mm dashed #17181a;padding-top:6mm;font-size:12pt}.foot svg{width:14mm;height:14mm;flex:none}.foot b{font-size:18pt;display:block;line-height:1.1}</style>
 <div class="board"><h1 lang="si">ඔබේ ප්‍රදේශයේ ගැටලුවක්ද?</h1><h1 lang="ta">உங்கள் பகுதியில் பிரச்சினையா?</h1><h1>Problem in your area?</h1></div>
 <div class="scan"><div class="qr">${qr}</div><div>${label ? `<p class="place">${safe(label)}</p>` : ""}<p lang="si">ස්කෑන් කර දන්වන්න. ගිණුමක් අවශ්‍ය නැත.</p><p lang="ta">ஸ்கேன் செய்து தெரிவியுங்கள். கணக்கு தேவையில்லை.</p><p>Roads, lights, drains, garbage and more. Scan to report it and follow the fix. No account needed.</p></div></div>
-<div class="foot">${logo}<div><b>CivicConnect</b>${safe(site)}. Independent project. Not for emergencies.</div></div></html>`;
+<div class="foot">${logo}<div><b>CivicConnect</b>${safe(site)}</div></div></html>`;
 mkdirSync("posters", { recursive: true });
 const file = `posters/poster${label ? `-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : spot ? `-${spot.replace(",", "_")}` : ""}.html`;
 writeFileSync(file, html);

@@ -9,7 +9,7 @@ const at = async (page: Page, latitude: number, longitude: number) => {
 test("from the front page: choose a problem, file it as a guest, then track the number", async ({ page }) => {
   await noTiles(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Give that pothole a number.");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("That pothole won’t report itself.");
   await page.getByRole("link", { name: "Pothole or damaged road", exact: true }).click();
   await expect(page.getByText("Step 2 of 4")).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
@@ -45,6 +45,7 @@ test("someone files as a guest, makes an account, and brings the complaint along
   await page.getByRole("button", { name: "Create an account" }).click();
   await page.getByRole("button", { name: "Add them to my account" }).click();
   await expect(page.getByRole("link", { name: new RegExp(ref) })).toBeVisible();
+  await page.getByRole("link", { name: "My details" }).click();
   await page.getByLabel("Phone number").fill("12");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Enter a Sri Lankan number, like 077 123 4567.")).toBeVisible();
@@ -62,6 +63,22 @@ test("someone files as a guest, makes an account, and brings the complaint along
   await other.getByRole("button", { name: "Sign out" }).click();
   await other.goto("/#/account");
   await expect(other.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("the account asks about a finished job and takes the answer there, with nothing for developers on show", async ({ page }) => {
+  await page.goto("/#/login");
+  for (const text of ["example.test", "local-only", "Practice"]) await expect(page.locator("body")).not.toContainText(text);
+  await signIn(page, "citizen");
+  await expect(page.getByRole("heading", { name: "Waiting for you" })).toBeVisible();
+  await expect(page.locator(".asking")).toContainText("CMB-903");
+  await page.locator(".asking").getByRole("button", { name: "Yes, it is fixed" }).click();
+  await page.getByRole("button", { name: "5", exact: true }).click();
+  await expect(page.getByText("Thank you for your rating.")).toBeVisible();
+  await page.goto("/#/account");
+  await expect(page.getByRole("heading", { name: "Finished" })).toBeVisible();
+  await expect(page.locator(".asking")).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const path of ["/account", "/account/details", "/t/CMB-902"]) { await page.goto(`/#${path}`); await expect(page.locator("h1")).toBeVisible(); await fits(page); }
 });
 
 test("the pin finds the council, and a wrong pair is caught before sending", async ({ page }) => {
@@ -231,7 +248,7 @@ test("wrong links and unknown pages give plain answers", async ({ page }) => {
   await page.goto(`/#/t/${"A".repeat(43)}`);
   await expect(page.getByRole("alert")).toContainText("could not find");
   await page.goto("/#/nowhere");
-  await expect(page.locator("main").getByRole("link", { name: "Report a problem" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "Report a problem", exact: true })).toBeVisible();
 });
 
 test("a pin in the sea is refused, and a pin in another district is pointed out", async ({ page }) => {

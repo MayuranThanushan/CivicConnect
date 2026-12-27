@@ -3,7 +3,7 @@ do $$
 declare s record; i app.issues; c app.categories; v_worker uuid; v_officer uuid := '00000000-0000-4000-8000-000000000001'; v_citizen uuid := '00000000-0000-4000-8000-000000000005';
 begin
   for s in select * from (values
-    ('CMB-900', 'cmb', 'garbage_dumped', 6.8900, 79.8640, 'Old late job, Canal Road', 'Bags left beside the canal for two weeks.', 'in_progress', 14, 'normal', false, null),
+    ('CMB-900', 'cmb', 'garbage_dumped', 6.8900, 79.8640, 'Canal Road, behind the market', 'Bags left beside the canal for two weeks.', 'in_progress', 14, 'normal', false, null),
     ('CMB-901', 'cmb', 'road_damage', 6.9147, 79.8612, 'Outside the bus halt, Lake Road', 'Deep hole. Motorbikes swerve around it.', 'submitted', 1, 'high', true, null),
     ('CMB-902', 'cmb', 'street_light', 6.9271, 79.8560, 'Market Street, near number 14', 'Three lights in a row are off.', 'assigned', 2, 'normal', true, null),
     ('CMB-903', 'cmb', 'drain_blocked', 6.9012, 79.8590, 'School Lane', 'Water stays on the road after rain.', 'fix_submitted', 5, 'high', true, null),

@@ -51,7 +51,7 @@ export function Detail({ id, me, places, leave }: { id: string; me: Profile; pla
         <div><dt>Filed</dt><dd>{date(j.created_at, true)}</dd></div><div><dt>People reporting</dt><dd>{j.people}</dd></div>{j.reopened_count > 0 && <div><dt>Reopened</dt><dd>{j.reopened_count}×</dd></div>}
         {j.contact && <div><dt>Filed by</dt><dd>{j.contact.name || "Name not given"}{j.contact.phone && <><br /><a href={`tel:${j.contact.phone}`}>{j.contact.phone}</a></>}</dd></div>}</dl>
         {j.description && <p className="quote">{j.description}</p>}
-        <PhotoPair photos={j.photos} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: active ? "Photo appears here when the work is done" : w.noPhoto, close: "Close" }} />
+        {(j.photos?.length ?? 0) > 0 && <PhotoPair photos={j.photos} load={(p) => staffRpc<string>("staff_photo", { p_photo: p })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: active ? "Photo appears here when the work is done" : w.noPhoto, close: "Close" }} />}
         <div className="spot-map"><Suspense fallback={w.wait}><LiveMap marks={mark} label="Where it is" fit={j.id} /></Suspense></div>
         <a className="btn alt after" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${j.lat},${j.lng}`}><Icon name="pin" />Get directions</a></section>
 
@@ -65,26 +65,26 @@ export function Detail({ id, me, places, leave }: { id: string; me: Profile; pla
           <button className="after" disabled={busy}>{internal ? "Save note" : "Send reply"}</button></form></section>
       {active && log}
     </div><div>
-      {giving && <section className="card"><h2>{j.status === "assigned" ? "Give to someone else" : "Accept and assign"}</h2><Choice id="department" label="Department" options={departmentOptions} value={department} set={(v) => setPick((p) => ({ ...p, department: v, person: "" }))} />
+      {j.status === "assigned" && <section className="card do"><h2>Start the job</h2><button className="wide bigger" disabled={busy} onClick={() => act("start_issue", {})}>Start work</button></section>}
+      {giving && <section className={`card${j.status === "assigned" ? "" : " do"}`}><h2>{j.status === "assigned" ? "Give to someone else" : "Accept and assign"}</h2><Choice id="department" label="Department" options={departmentOptions} value={department} set={(v) => setPick((p) => ({ ...p, department: v, person: "" }))} />
         <Choice id="person" label="Field worker" options={crew.map((c) => [c.id, c.name])} value={pick.person} set={set("person")} all="Anyone in the department" />
-        <button className="wide" disabled={busy} onClick={() => act("assign_issue", { p_department: department, p_person: pick.person || null })}>Assign</button></section>}
-      {j.status === "assigned" && <section className="card"><h2>Start the job</h2><button className="wide" disabled={busy} onClick={() => act("start_issue", {})}>Start work</button></section>}
-      {j.status === "in_progress" && <section className="card"><h2>Finish the job</h2>
+        <button className="wide bigger" disabled={busy} onClick={() => act("assign_issue", { p_department: department, p_person: pick.person || null })}>Assign</button></section>}
+      {j.status === "in_progress" && <section className="card do"><h2>Finish the job</h2>
         {photo && <img className="preview" src={photoUrl(photo)} alt="Your after photo" />}
         <input className="file" type="file" id="after" accept="image/*" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} /><label className="btn alt" htmlFor="after">{photo ? "Change the photo" : "Add after photo"}</label>
         {!photo && <Choice id="nophoto" label="No photo? Say why" options={NO_PHOTO} value={pick.noPhoto} set={set("noPhoto")} />}
-        <button className="wide" disabled={busy || !(photo || pick.noPhoto)} onClick={() => act("submit_fix", { p_photo: photo, p_reason: photo ? null : pick.noPhoto })}>Submit as fixed</button></section>}
+        <button className="wide bigger" disabled={busy || !(photo || pick.noPhoto)} onClick={() => act("submit_fix", { p_photo: photo, p_reason: photo ? null : pick.noPhoto })}>Submit as fixed</button></section>}
       {leads && active && <section className="card"><h2>Priority</h2><div className="switch" role="group" aria-label="Priority">{PRIORITIES.map((p) => <button key={p} disabled={busy} aria-pressed={p === j.priority} onClick={() => act("set_priority", { p_priority: p })}>{w[`pr_${p}`]}</button>)}</div><p className="small mute">Changing this moves the due date, counted from the day it was filed or reopened.</p></section>}
-      {["assigned", "in_progress"].includes(j.status) && <section className="card"><h2>Delayed?</h2><Choice id="blocked" label="Tell the citizen why" options={BLOCKED} value={pick.blocked} set={set("blocked")} />
-        <button className="alt" disabled={busy || !pick.blocked} onClick={() => act("block_issue", { p_reason: pick.blocked })}>Record the delay</button></section>}
-      {leads && j.status === "submitted" && <details className="card"><summary>Do not accept</summary><Choice id="reason" label="Why is it not accepted?" options={REJECT} value={pick.reason} set={set("reason")} />
+      <div className="folds">{["assigned", "in_progress"].includes(j.status) && <details><summary>Held up?</summary><Choice id="blocked" label="Tell the citizen why" options={BLOCKED} value={pick.blocked} set={set("blocked")} />
+        <button className="alt" disabled={busy || !pick.blocked} onClick={() => act("block_issue", { p_reason: pick.blocked })}>Record the delay</button></details>}
+      {leads && j.status === "submitted" && <details><summary>Do not accept</summary><Choice id="reason" label="Why is it not accepted?" options={REJECT} value={pick.reason} set={set("reason")} />
         <button className="danger" disabled={busy || !pick.reason} onClick={() => act("reject_issue", { p_reason: pick.reason })}>Close as not accepted</button></details>}
-      {giving && <details className="card"><summary>Wrong council?</summary><CouncilChoice id="move" label="Move it to" places={places} value={pick.moveTo} set={set("moveTo")} />
+      {giving && <details><summary>Wrong council?</summary><CouncilChoice id="move" label="Move it to" places={places} value={pick.moveTo} set={set("moveTo")} />
         <button className="alt" disabled={busy || !pick.moveTo || pick.moveTo === j.council} onClick={() => act("transfer_issue", { p_council: pick.moveTo })}>Move the complaint</button></details>}
-      {leads && j.photos.length > 0 && <details className="card"><summary>Remove a photo</summary><p className="small">For faces, number plates or unsuitable pictures. The photo is deleted for good, and the log shows who removed it.</p>
+      {leads && j.photos.length > 0 && <details><summary>Remove a photo</summary><p className="small">For faces, number plates or unsuitable pictures. The photo is deleted for good, and the log shows who removed it.</p>
         <Choice id="gone" label="Which photo?" options={j.photos.map((p, n) => [p.id, `${n + 1}. ${p.kind === "before" ? "Before" : "After"}`])} value={pick.gone} set={set("gone")} />
         <Choice id="why" label="Why?" options={REMOVE} value={pick.why} set={set("why")} />
-        <button className="danger" disabled={busy || !pick.gone || !pick.why} onClick={() => { if (confirm("Delete this photo for good?")) void act("remove_photo", { p_photo: pick.gone, p_reason: pick.why }, true); }}>Delete the photo</button></details>}
+        <button className="danger" disabled={busy || !pick.gone || !pick.why} onClick={() => { if (confirm("Delete this photo for good?")) void act("remove_photo", { p_photo: pick.gone, p_reason: pick.why }, true); }}>Delete the photo</button></details>}</div>
       {!active && log}
     </div></div></>;
 }

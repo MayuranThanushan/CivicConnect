@@ -26,18 +26,18 @@ export const LOCAL_PASSWORD = "local-only";
 const account = (key: keyof typeof USERS, email: string, name: string) => `('${USERS[key]}', '${email}@example.test', '${LOCAL_PASSWORD}', '{"name": "${name}"}')`;
 const PEOPLE = `
 insert into auth.users (id, email, password, raw_user_meta_data) values
-  ${account("officer", "officer", "Local Officer")}, ${account("waste", "field.waste", "Local Waste Crew")}, ${account("roads", "field.roads", "Local Roads Crew")},
-  ${account("kandy", "kandy", "Kandy Officer")}, ${account("citizen", "citizen", "Local Citizen")}, ${account("manager", "manager", "Local Manager")},
-  ${account("admin", "admin", "Local Administrator")}, ${account("roadsOfficer", "roads.officer", "Local Roads Officer")}, ${account("neighbour", "neighbour", "Local Neighbour")};
-insert into app.citizens values ('${USERS.citizen}', 'Local Citizen', '0770000000');
+  ${account("officer", "officer", "Dilani Fernando")}, ${account("waste", "field.waste", "Kamal Silva")}, ${account("roads", "field.roads", "Faizal Rahim")},
+  ${account("kandy", "kandy", "Tharindu Bandara")}, ${account("citizen", "citizen", "Nadeesha Perera")}, ${account("manager", "manager", "Anjali Wickrama")},
+  ${account("admin", "admin", "Ishara Jayasuriya")}, ${account("roadsOfficer", "roads.officer", "Suresh Nathan")}, ${account("neighbour", "neighbour", "Ravi Kumar")};
+insert into app.citizens values ('${USERS.citizen}', 'Nadeesha Perera', '0770000000');
 insert into app.staff (user_id, council_id, name, role, department, two_step) values
-  ('${USERS.officer}', 'cmb', 'Local Officer', 'officer', null, false),
-  ('${USERS.roadsOfficer}', 'cmb', 'Local Roads Officer', 'officer', 'roads', false),
-  ('${USERS.waste}', 'cmb', 'Local Waste Crew', 'field', 'waste', false),
-  ('${USERS.roads}', 'cmb', 'Local Roads Crew', 'field', 'roads', false),
-  ('${USERS.manager}', 'cmb', 'Local Manager', 'manager', null, false),
-  ('${USERS.kandy}', 'kan', 'Kandy Officer', 'officer', null, true),
-  ('${USERS.admin}', null, 'Local Administrator', 'admin', null, false);`;
+  ('${USERS.officer}', 'cmb', 'Dilani Fernando', 'officer', null, false),
+  ('${USERS.roadsOfficer}', 'cmb', 'Suresh Nathan', 'officer', 'roads', false),
+  ('${USERS.waste}', 'cmb', 'Kamal Silva', 'field', 'waste', false),
+  ('${USERS.roads}', 'cmb', 'Faizal Rahim', 'field', 'roads', false),
+  ('${USERS.manager}', 'cmb', 'Anjali Wickrama', 'manager', null, false),
+  ('${USERS.kandy}', 'kan', 'Tharindu Bandara', 'officer', null, true),
+  ('${USERS.admin}', null, 'Ishara Jayasuriya', 'admin', null, false);`;
 
 export type Caller = { userId?: string; ip?: string; aal?: "aal1" | "aal2" };
 export class UnknownFunction extends Error {}
@@ -53,6 +53,7 @@ async function prepare(pg: PGlite, sample: boolean) {
   if (!started) todo += sql("places.sql") + PEOPLE + (sample ? readFileSync(new URL("./sample.sql", import.meta.url), "utf8") : "");
   // Kept apart, so a database made before these existed gets them too.
   if (sample && !done.includes("sample-more.sql")) todo += `${readFileSync(new URL("./sample-more.sql", import.meta.url), "utf8")} insert into auth.applied values ('sample-more.sql');`;
+  if (sample && !done.includes("names.sql")) todo += `${readFileSync(new URL("./names.sql", import.meta.url), "utf8")} insert into auth.applied values ('names.sql');`;
   if (todo) await pg.exec(`begin;${todo};commit;`);
 }
 

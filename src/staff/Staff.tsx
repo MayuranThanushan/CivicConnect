@@ -27,7 +27,7 @@ export default function Staff({ path }: { path: string }) {
   const me = useLoad(() => staffRpc<Profile>("my_profile"), "me"), { places } = usePlaces();
   useEffect(() => { if (me.error === "signed_out") leave(); }, [me.error, leave]);
   const goOut = async () => { await signOut(); location.hash = "#/"; }, out = <button className="link" onClick={goOut}>Sign out</button>;
-  if (me.error === "two_step") return <main className="narrow"><div className="card panel"><TwoStep done={me.reload} leave={leave} /><p className="after">{out}</p></div></main>;
+  if (me.error === "two_step") return <main className="narrow"><div className="card slim"><TwoStep done={me.reload} leave={leave} /><p className="after">{out}</p></div></main>;
   if (!me.data) return <main className="narrow">{me.error
     ? <div className="card"><p className="err" role="alert">{me.error === "not_allowed" ? "This account is not on the staff list. Ask your council manager to add it." : w[me.error]}</p><div className="row"><button onClick={me.reload}>Try again</button><a className="btn alt" href="#/account">My complaints</a>{out}</div></div>
     : <Skeleton label={w.wait} rows={5} />}</main>;

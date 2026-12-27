@@ -36,7 +36,7 @@ test("malformed requests get an error, not a crash", async () => {
 test("staff sign in, act, and renew", async () => {
   expect((await signIn("wrong")).status).toBe(400);
   const { body } = await signIn(LOCAL_PASSWORD);
-  expect((await post("/rest/v1/rpc/my_profile", {}, body.access_token)).body.name).toBe("Local Officer");
+  expect((await post("/rest/v1/rpc/my_profile", {}, body.access_token)).body.name).toBe("Dilani Fernando");
   const renewed = await post("/auth/v1/token?grant_type=refresh_token", { refresh_token: body.refresh_token });
   expect((await post("/rest/v1/rpc/my_profile", {}, renewed.body.access_token)).status).toBe(200);
   expect((await post("/rest/v1/rpc/my_profile", {}, body.refresh_token)).status).toBe(401);

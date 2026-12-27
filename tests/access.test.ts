@@ -71,7 +71,7 @@ test("a private link opens only its own report", async () => {
 
 test("residents never see staff names or internal ids, and tokens are not stored", async () => {
   const text = JSON.stringify(await db.call("track_report", { p_token: issue.token }));
-  expect(text).not.toContain("Local ");
+  for (const name of ["Dilani", "Kamal"]) expect(text).not.toContain(name);
   expect(text).not.toContain(issue.id);
   const { rows } = await db.pg.query("select 1 from app.reports where token_hash = $1", [issue.token]);
   expect(rows).toEqual([]);

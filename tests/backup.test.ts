@@ -26,9 +26,9 @@ test("a backup restores everything into an empty database, and work carries on",
 
   // A new project gives each person a new sign-in id. Their history must follow them.
   const renewed = "00000000-0000-4000-8000-0000000000aa";
-  await to.pg.query("update app.staff set user_id = $1 where name = 'Local Officer'", [renewed]);
+  await to.pg.query("update app.staff set user_id = $1 where name = 'Dilani Fernando'", [renewed]);
   const log = (await to.call("get_issue", { p_id: made.id }, { userId: renewed })).events;
-  expect(log.find((e: { kind: string }) => e.kind === "assigned").actor).toBe("Local Officer");
+  expect(log.find((e: { kind: string }) => e.kind === "assigned").actor).toBe("Dilani Fernando");
   await expect(to.pg.query("update app.events set actor = $1", [USERS.waste])).rejects.toThrow("cannot be changed");
 
   await expect(load(on(to), open(file, PASSWORD))).rejects.toThrow("already holds reports");

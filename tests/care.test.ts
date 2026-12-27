@@ -52,7 +52,7 @@ test("removing a photo deletes it, and the log says who and why", async () => {
   expect((await db.pg.query("select 1 from app.photos where id = $1", [photo])).rows).toEqual([]);
   const job = await db.call("get_issue", { p_id: id }, officer);
   expect(job.photos).toEqual([]);
-  expect(job.events.at(-1)).toMatchObject({ kind: "photo_removed", note: "person", actor: "Local Officer" });
+  expect(job.events.at(-1)).toMatchObject({ kind: "photo_removed", note: "person", actor: "Dilani Fernando" });
 });
 
 test("only the first reporter rates, once, after confirming", async () => {

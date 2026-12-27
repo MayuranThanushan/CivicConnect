@@ -24,7 +24,7 @@ test("a complaint goes from citizen to officer to field worker and back, with on
   };
   const assign = async (tab: string) => {
     await openIt(officer, tab);
-    await officer.getByLabel("Field worker").selectOption({ label: "Local Waste Crew" });
+    await officer.getByLabel("Field worker").selectOption({ label: "Kamal Silva" });
     await officer.getByRole("button", { name: "Assign", exact: true }).click();
     await expect(officer.locator(".tag.assigned")).toBeVisible();
   };
@@ -37,7 +37,7 @@ test("a complaint goes from citizen to officer to field worker and back, with on
     await field.goto("/#/staff");
   };
   await openIt(officer, "New");
-  await expect(officer.getByText("Local Neighbour")).toBeVisible();
+  await expect(officer.getByText("Ravi Kumar")).toBeVisible();
   await officer.getByRole("group", { name: "Priority" }).getByRole("button", { name: "Urgent" }).click();
   await expect(officer.locator(".tag.urgent")).toBeVisible();
   await officer.getByLabel("The citizen will read this").fill("Is it the green bin?");
@@ -138,7 +138,7 @@ test("two-step sign-in is set up once, then asks for a code", async ({ page }) =
   await expect(page.getByRole("alert")).toContainText("not correct");
   await page.getByLabel("Six-digit code").fill(totp(secret));
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good / })).toBeVisible();
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, "kandy");
@@ -200,14 +200,17 @@ test("the dashboard shows late work, and the spreadsheet has no private words", 
   await expect(late).toContainText("With the council manager");
   const share = decodeURIComponent((await manager.getByRole("link", { name: "Share the late list on WhatsApp" }).getAttribute("href"))!);
   expect(share).toContain("CMB-900");
-  expect(share).not.toContain("Old late job");
+  expect(share).not.toContain("behind the market");
+  await manager.getByRole("button", { name: "Numbers" }).click();
+  await expect(manager.locator(".trend")).toBeVisible();
   const wait = manager.waitForEvent("download");
   await manager.getByRole("button", { name: "Download spreadsheet" }).click();
   const text = readFileSync(await (await wait).path(), "utf8");
   expect(text).toContain("ref,council,department,category,priority,status");
   expect(text).toContain('"CMB-900"');
-  expect(text).not.toContain("Old late job");
+  expect(text).not.toContain("behind the market");
   expect(text).not.toContain("KAN-900");
+  await manager.getByRole("button", { name: "Today" }).click();
   await late.getByRole("link").click();
   await expect(manager.getByText("Passed to the council manager.")).toBeVisible();
 });
@@ -249,7 +252,7 @@ test("an officer deletes an unsuitable photo", async ({ page, browser }) => {
 test("staff pages fit a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await signIn(page, "admin");
-  for (const [path, ready] of [["", ".trend"], ["/list", ".queue"], ["/notices", ".news li"], ["/people", ".queue tbody tr"], ["/settings", ".rules tbody tr"], ["/new", ".pick label"]]) {
+  for (const [path, ready] of [["", ".todo"], ["/list", ".queue"], ["/notices", ".news li"], ["/people", ".queue tbody tr"], ["/settings", ".rules tbody tr"], ["/new", ".pick label"]]) {
     await page.goto(`/#/staff${path}`);
     await expect(page.locator(ready!).first()).toBeVisible();
     await fits(page);

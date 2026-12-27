@@ -79,7 +79,7 @@ test("quick filters, sorting and pages in the list", async () => {
   expect((await list({ p_sort: "newest" })).rows[0].ref).toBe(late.ref);
   const all = await list({}), rest = await list({ p_offset: 1 });
   expect(rest.rows).toHaveLength(all.rows.length - 1);
-  expect((await list({ p_flag: "mine" }, waste)).rows.every((r: any) => r.assignee === "Local Waste Crew")).toBe(true);
+  expect((await list({ p_flag: "mine" }, waste)).rows.every((r: any) => r.assignee === "Kamal Silva")).toBe(true);
   await expect(list({ p_flag: "nonsense" })).rejects.toThrow("bad_input");
 });
 
@@ -97,7 +97,7 @@ test("bulk work changes all or none, within the person's own rights", async () =
 
 test("insights stay inside the person's council", async () => {
   const m = await db.call("get_insights", {}, manager), k = await db.call("get_insights", {}, { userId: USERS.kandy }), a = await db.call("get_insights", {}, admin);
-  expect(m.crew.map((c: any) => c.name)).toContain("Local Waste Crew");
+  expect(m.crew.map((c: any) => c.name)).toContain("Kamal Silva");
   expect(m.districts).toBeNull();
   expect(k).toMatchObject({ received: [0, 0], crew: [], recent: [] });
   expect(a.districts).toEqual([{ id: "colombo", open: expect.any(Number) }]);

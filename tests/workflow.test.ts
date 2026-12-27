@@ -27,7 +27,7 @@ test("a report goes from phone to confirmed fix, through one reopening", async (
   expect(await db.call("report_photo", { p_token: token, p_photo: seen.photos[0].id })).toBe(JPEG);
   const staffView = await db.call("get_issue", { p_id: id }, officer);
   expect(staffView.reopened_count).toBe(1);
-  expect(staffView.events[1].actor).toBe("Local Officer");
+  expect(staffView.events[1].actor).toBe("Dilani Fernando");
 });
 
 test("steps out of order are refused", async () => {

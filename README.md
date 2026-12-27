@@ -9,6 +9,7 @@ This is a personal freelance project. It is not an official government service.
 **Citizens** (Sinhala, Tamil or English)
 - Report a problem in four short steps with a map pin and up to three photos, as a guest or with an account. An unfinished report is kept for a day
 - Track it by reference number, message the council, confirm or reopen the fix, and rate it
+- An account puts the reports that need an answer first, and takes the answer right there
 - Add their name to a problem a neighbour already reported
 - See accepted complaints on a public map, and each council's results: how much is fixed, how fast, and how people rated it
 - Read notices from the council, and get alerts in the app when something changes
@@ -22,7 +23,7 @@ This is a personal freelance project. It is not an official government service.
 | Manager | Everything an officer does, plus see late work passed up to them, and manage the staff of one council |
 | Administrator | See every council, add councils, set deadlines and starting priorities, manage all staff |
 
-Officers and managers can see complaints as a list, a board or a map, change many at once, send ready replies in three languages, and find anything with Ctrl+K. Managers can publish notices. Field workers can sort jobs by distance.
+Officers and managers start on "Today": what needs a person, what is late, what waits for a citizen. "Numbers" holds the charts, tables and spreadsheet. They can see complaints as a list, a board or a map, change many at once, send ready replies in three languages, and find anything with Ctrl+K. Managers can publish notices. Field workers get job cards with directions, and can sort them by distance.
 
 It works on phones and computers, in light and dark mode.
 
@@ -38,7 +39,7 @@ It covers all 25 districts: 29 municipal councils, plus one desk per district fo
 
 ## The look
 
-Every report is drawn as a Sri Lankan name board: Sinhala, Tamil and English, with its number. The logo is a road bent into a C. The colours are king coconut orange, asphalt and white.
+Every report is drawn as a Sri Lankan name board: Sinhala, Tamil and English, with its number. The logo is a road bent into a C. The colours are king coconut orange, road-line yellow, asphalt and white. On a citizen's account page, yellow means "your turn".
 
 ## Run it on your computer
 

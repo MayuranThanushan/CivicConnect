@@ -1,32 +1,39 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { codeOf, rpc, type ErrorCode, type Progress, type Report } from "../api.ts";
 import type { Words } from "../i18n.ts";
-import { Icon, Tile } from "../icons.tsx";
+import { Icon } from "../icons.tsx";
 import { shrinkPhoto } from "../photo.ts";
 import { nameOf, usePlaces } from "../places.ts";
-import { agoIn, dateIn, PhotoPair, PriorityTag, Skeleton, Title, toast, useLoad } from "../ui.tsx";
+import { dateIn, dayIn, PhotoPair, Skeleton, Title, toast, useLoad } from "../ui.tsx";
 import { Finder } from "./Home.tsx";
 import type { Page } from "./Site.tsx";
 
 export const isOpen = (s: Report["status"]) => !["closed", "unconfirmed", "rejected", "fix_submitted"].includes(s);
 
-/** Four steps, so anyone can see at a glance how far a complaint has come. */
-export function Stages({ status, w }: { status: Report["status"]; w: Words }) {
+const step = (s: Report["status"]) => ({ submitted: 0, reopened: 0, assigned: 1, in_progress: 2, fix_submitted: 3, closed: 4, unconfirmed: 4, rejected: 0 })[s];
+/** The four steps as a short piece of road, for lists. */
+export const Road = ({ status }: { status: Report["status"] }) => status === "rejected" ? null : <span className="road" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i < step(status) ? "done" : i === step(status) ? "now" : ""} />)}</span>;
+/** Four steps with names, so anyone can see at a glance how far a report has come. */
+function Stages({ status, w }: { status: Report["status"]; w: Words }) {
   if (status === "rejected") return null;
-  const at = { submitted: 0, reopened: 0, assigned: 1, in_progress: 2, fix_submitted: 3, closed: 4, unconfirmed: 4 }[status];
-  const names = [w.s_submitted, w.s_assigned, w.s_in_progress, status === "unconfirmed" ? w.s_unconfirmed : w.s_closed];
+  const at = step(status), names = [w.s_submitted, w.s_assigned, w.s_in_progress, status === "unconfirmed" ? w.s_unconfirmed : w.s_closed];
   return <ol className="stages">{names.map((n, i) => <li key={i} className={i < at || at === 4 ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}><span className="dot">{(i < at || at === 4) && <Icon name="check" />}</span>{n}</li>)}</ol>;
+}
+/** One block of colour that answers the only question people come with: where is it now? */
+function State({ r, w, lang, children }: Page & { r: Progress; children?: React.ReactNode }) {
+  const day = dayIn(lang), late = isOpen(r.status) && new Date(r.due_at) < new Date();
+  return <section className={`state is-${r.status}`}><div className="state-top"><Icon name={r.category} /><Title>{w[r.category]}</Title><span className="nums">{r.ref}</span><span className={`tag ${r.status}`}>{w[`s_${r.status}`]}</span></div>
+    <p className="big">{w[`b_${r.status}`]}</p><p className="lead">{w[`nx_${r.status}`]} {isOpen(r.status) && <b className="nowrap">{w.fixBy.replace("{0}", day(r.due_at))}</b>}</p>{late && <p className="late-line"><b>{w.late}</b></p>}
+    {children}<Stages status={r.status} w={w} /></section>;
 }
 
 export function Lookup({ w, lang, start }: Page & { start: string }) {
   const { places } = usePlaces(), date = dateIn(lang);
   const { data: r, error, reload } = useLoad(() => (start ? rpc<Progress>("check_ref", { p_ref: start }) : Promise.resolve(null)), start);
-  if (!start || error === "not_found") return <><Title>{w.nav_track}</Title><p className="lead">{w.haveRef}</p>{error && <p className="err after" role="alert">{w.noRef}</p>}<div className="after"><Finder w={w} plain /></div><p><a href="#/account">{w.myComplaints}</a></p></>;
+  if (!start || error === "not_found") return <div className="ask-ref"><Title>{w.nav_track}</Title>{error && <p className="err after" role="alert">{w.noRef}</p>}<Finder w={w} plain /><p><a href="#/account">{w.myComplaints}</a></p></div>;
   if (!r) return <><Title>{start}</Title>{error ? <><p className="err after" role="alert">{w[error]}</p><button className="alt" onClick={reload}>{w.retry}</button></> : <Skeleton label={w.wait} />}</>;
-  return <><div className="head"><Tile c={r.category} /><div><Title>{w[r.category]}</Title><span className="mute nums">{r.ref}</span></div><span className={`tag push ${r.status}`}>{w[`s_${r.status}`]}</span></div>
-    <section className="card"><Stages status={r.status} w={w} /><p className="after">{w[`nx_${r.status}`]}</p></section>
-    <section className="card"><dl className="facts"><Fact name={w.council}>{nameOf(places, r.council, w, lang)}</Fact><Fact name={w.priority}><PriorityTag p={r.priority} w={w} /></Fact><Fact name={w.filed}>{date(r.created_at)}</Fact>
-      {isOpen(r.status) && <Fact name={w.due}>{date(r.due_at)}</Fact>}<Fact name={w.updated}>{date(r.updated_at, true)}</Fact></dl></section>
+  return <><State r={r} w={w} lang={lang} />
+    <section className="card"><dl className="facts"><Fact name={w.council}>{nameOf(places, r.council, w, lang)}</Fact><Fact name={w.filed}>{date(r.created_at)}</Fact><Fact name={w.updated}>{date(r.updated_at, true)}</Fact></dl></section>
     <p className="note blue">{w.refOnly} <a href="#/account">{w.myComplaints}</a></p></>;
 }
 const Fact = ({ name, children }: { name: string; children: React.ReactNode }) => <div><dt>{name}</dt><dd>{children}</dd></div>;
@@ -35,7 +42,7 @@ export function Track({ token, w, lang }: Page & { token: string }) {
   const { places } = usePlaces();
   const { data: r, error, reload } = useLoad(() => rpc<Report>("track_report", { p_token: token }), token);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<ErrorCode | null>(null), [copied, setCopied] = useState(false), [text, setText] = useState("");
-  const date = dateIn(lang), ago = agoIn(lang), byLink = !/^[A-Z]{3,4}-\d+$/.test(token);
+  const date = dateIn(lang), byLink = !/^[A-Z]{3,4}-\d+$/.test(token);
   useEffect(() => {
     const back = () => { if (document.visibilityState === "visible") void reload(); };
     document.addEventListener("visibilitychange", back);
@@ -62,23 +69,20 @@ export function Track({ token, w, lang }: Page & { token: string }) {
   const open = isOpen(r.status), writable = open || r.status === "fix_submitted";
   const mine = r.photos.filter((p) => p.kind === "before").length, link = `${location.origin}${location.pathname}#/track/${r.ref}`;
   return <>
-    <div className="head"><Tile c={r.category} /><div><Title>{w[r.category]}</Title><span className="mute"><span className="nums">{r.ref}</span> · {ago(r.created_at)}</span></div>
-      <div className="push"><PriorityTag p={r.priority} w={w} /><span className={`tag ${r.status}`}>{w[`s_${r.status}`]}</span></div></div>
     {(problem || error) && <p className="err" role="alert">{w[(problem ?? error)!]}</p>}
+    <State r={{ ...r, updated_at: r.created_at }} w={w} lang={lang}>
+      {r.status === "fix_submitted" && (r.answered ? <p><b>{w.answered}</b></p> : <div className="row"><button className="bigger" disabled={busy} onClick={() => act("answer_fix", { p_fixed: true })}><Icon name="check" />{w.yes}</button><button className="line bigger" disabled={busy} onClick={() => act("answer_fix", { p_fixed: false })}>{w.no}</button></div>)}
+      {r.status === "closed" && r.first && (r.rating ? <p><b>{w.thanks} {w.rated}</b></p> : <div role="group" aria-label={w.rate}><b>{w.rate}</b><div className="stars">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-label={String(n)} disabled={busy} onClick={() => act("rate_fix", { p_rating: n })}><Icon name="star" /></button>)}</div><p className="small">{w.rateHelp}</p></div>)}
+    </State>
     <div className="split"><div>
-      {r.status === "fix_submitted" && r.answered && <p className="note ok">{w.answered}</p>}
-      {r.status === "fix_submitted" && !r.answered && <div className="note"><h2>{w.ask}</h2><p>{w.nx_fix_submitted}</p><div className="row"><button disabled={busy} onClick={() => act("answer_fix", { p_fixed: true })}><Icon name="check" />{w.yes}</button><button className="danger" disabled={busy} onClick={() => act("answer_fix", { p_fixed: false })}>{w.no}</button></div></div>}
-      {r.status === "closed" && r.first && (r.rating ? <p className="note ok">{w.thanks} {w.rated}</p> : <div className="note blue" role="group" aria-label={w.rate}><b>{w.rate}</b><p className="small">{w.rateHelp}</p>
-        <div className="stars">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-label={String(n)} disabled={busy} onClick={() => act("rate_fix", { p_rating: n })}><Icon name="star" /></button>)}</div></div>)}
-      <section className="card"><Stages status={r.status} w={w} />{r.status !== "fix_submitted" && <p className="after"><b>{w.nextT}:</b> {w[`nx_${r.status}`]}</p>}{open && new Date(r.due_at) < new Date() && <p className="bad"><b>{w.late}</b></p>}</section>
-      <section className="card">{r.description && <p className="quote">{r.description}</p>}
-        <PhotoPair photos={r.photos} load={(id) => rpc<string>("report_photo", { p_token: token, p_photo: id })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: open ? w.afterWait : w.noPhoto, close: w.close }} />
-        {r.first && open && mine < 3 && <><input className="file" type="file" id="extra" accept="image/*" disabled={busy} onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ""; }} /><label className="btn alt after" htmlFor="extra"><Icon name="camera" />{mine ? w.addPhoto : w.take}</label></>}</section>
+      {(r.description || r.photos.length > 0 || (r.first && open)) && <section className="card">{r.description && <p className="said">{r.description}</p>}
+        {r.photos.length > 0 && <PhotoPair photos={r.photos} load={(id) => rpc<string>("report_photo", { p_token: token, p_photo: id })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: open ? w.afterWait : w.noPhoto, close: w.close }} />}
+        {r.first && open && mine < 3 && <><input className="file" type="file" id="extra" accept="image/*" disabled={busy} onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ""; }} /><label className="btn alt" htmlFor="extra"><Icon name="camera" />{mine ? w.addPhoto : w.take}</label></>}</section>}
       {r.first && (writable || r.messages.length > 0) && <section className="card"><h2>{w.messages}</h2>
         <ol className="chat">{r.messages.map((m, i) => <li key={i} className={m.staff ? "" : "mine"}><p>{m.body}</p><span className="small mute">{m.staff ? w.council : w.you} · {date(m.at, true)}</span></li>)}</ol>
         {writable && <form onSubmit={write}><label htmlFor="msg">{w.msg}</label><textarea id="msg" rows={2} maxLength={1000} required value={text} onChange={(e) => setText(e.target.value)} /><button className="after" disabled={busy}>{w.msgSend}</button></form>}</section>}
     </div><div>
-      <section className="card"><dl className="facts one">{open && <Fact name={w.due}>{date(r.due_at)}</Fact>}{r.place && <Fact name={w.place}>{r.place}</Fact>}<Fact name={w.council}>{nameOf(places, r.council, w, lang)}</Fact><Fact name={w.department}>{w[`d_${r.department}`]}</Fact><Fact name={w.people}>{r.people}</Fact></dl>
+      <section className="card"><dl className="facts one">{r.place && <Fact name={w.place}>{r.place}</Fact>}<Fact name={w.council}>{nameOf(places, r.council, w, lang)}</Fact><Fact name={w.department}>{w[`d_${r.department}`]}</Fact><Fact name={w.people}>{r.people}</Fact></dl>
         <a className="btn alt wide" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${w[r.category]}, ${r.ref}: ${link}`)}`}><Icon name="share" />{w.share}</a></section>
       {byLink && <section className="card"><p>{w.keep}</p><button className="alt" onClick={copy}>{copied ? w.copied : w.copy}</button></section>}
       <section className="card"><h2>{w.updates}</h2>

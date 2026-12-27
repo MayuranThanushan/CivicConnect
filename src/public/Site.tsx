@@ -28,9 +28,9 @@ export function Site({ path }: { path: string }) {
   const [, name = "", rest = ""] = path.split("/").map(decodeSafe);
   const pages: Record<string, ReactNode> = {
     report: <Form key={path} {...page} start={place(rest)} category={CATEGORIES.find((c) => c === rest)} />, track: <Lookup key={rest} {...page} start={rest} />, t: <Track key={rest} {...page} token={rest} />, map: <Explore key={rest} {...page} start={rest} />, results: <Results {...page} />,
-    login: <SignIn {...page} />, register: <SignUp {...page} />, reset: <Reset {...page} />, "new-password": <NewPassword {...page} />, account: inside ? <MyAccount {...page} me={me} /> : <SignIn {...page} />, privacy: <Privacy {...page} />,
+    login: <SignIn {...page} />, register: <SignUp {...page} />, reset: <Reset {...page} />, "new-password": <NewPassword {...page} />, account: inside ? <MyAccount {...page} me={me} part={rest} /> : <SignIn {...page} />, privacy: <Privacy {...page} />,
   };
-  const WIDE = ["report", "results", "t", ...(inside ? ["account"] : [])];
+  const gate = ["login", "register", "reset", "new-password"].includes(name) || (name === "account" && !inside), NARROW = ["privacy"];
   const at = (to: string) => (`/${name}` === to ? "page" as const : undefined);
   const tab = (to: string, icon: IconName, text: string, className = "") => <a href={`#${to}`} aria-current={at(to)} className={className}><Icon name={icon} />{text}</a>;
   const leave = () => { void signOut(); location.hash = "#/"; };
@@ -41,12 +41,12 @@ export function Site({ path }: { path: string }) {
       <div className="seg langs" role="group" aria-label="Language">{LANGUAGES.map(([code, label]) => <button key={code} lang={code} aria-label={label} title={label} aria-pressed={code === lang} onClick={() => setLang(code)}>{SHORT[code]}</button>)}</div>
       <ThemeButton label={w.dark} />
       {inside && <AlertsBell staff={false} w={w} lang={lang} />}
-      {inside ? <span className="wide-only"><Pop label={w.account} button={<Icon name="user" />}>{me && <div className="top-line"><b>{me.name}</b><div className="small mute">{me.email}</div></div>}<a href="#/account"><Icon name="list" />{w.myComplaints}</a>{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}<button onClick={leave}><Icon name="out" />{w.signOut}</button></Pop></span>
+      {inside ? <span className="wide-only"><Pop label={w.account} button={<Icon name="user" />}>{me && <div className="top-line"><b>{me.name}</b><div className="small mute">{me.email}</div></div>}<a href="#/account"><Icon name="list" />{w.myComplaints}</a><a href="#/account/details"><Icon name="user" />{w.myDetails}</a>{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}<button onClick={leave}><Icon name="out" />{w.signOut}</button></Pop></span>
         : <a className="plain-link wide-only" href="#/login">{w.signIn}</a>}
       <a className="btn go wide-only" href="#/report">{w.nav_report}</a>
     </div></header>
-    <main className={pages[name] ? (name === "map" ? "full" : WIDE.includes(name) ? "" : "narrow") : "front"}>{pages[name] ?? <Home {...page} />}</main>
-    {name !== "map" && <footer className="foot"><div className="bar"><div><a className="brand" href="#/"><Logo />CivicConnect</a><p>{w.trial}</p></div>
+    <main className={pages[name] ? (name === "map" ? "full" : gate ? "gate" : NARROW.includes(name) ? "narrow" : "") : "front"}>{pages[name] ?? <Home {...page} />}</main>
+    {name !== "map" && !gate && <footer className="foot"><div className="bar"><div><a className="brand" href="#/"><Logo />CivicConnect</a><p>{w.tagline}</p></div>
       <ul><li><a href="#/report">{w.nav_report}</a></li><li><a href="#/track">{w.nav_track}</a></li><li><a href="#/map">{w.nav_map}</a></li><li><a href="#/results">{w.nav_results}</a></li></ul>
       <ul>{!inside && <><li><a href="#/login">{w.signIn}</a></li><li><a href="#/register">{w.register}</a></li></>}<li><a href="#/privacy">{w.privacyLink}</a></li></ul></div></footer>}
     <nav className="tabbar" aria-label="Main">{tab("/", "home", w.nav_home)}{tab("/map", "map", w.nav_map)}{tab("/report", "plus", w.nav_short, "file-it")}{tab("/track", "search", w.trackGo)}{tab("/account", "user", w.tab_me)}</nav>

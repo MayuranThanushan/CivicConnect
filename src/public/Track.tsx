@@ -1,16 +1,17 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { codeOf, rpc, type ErrorCode, type LogEntry, type Places, type Progress, type Report } from "../api.ts";
 import { badText } from "../check.ts";
 import type { Words } from "../i18n.ts";
 import { Icon, Tile } from "../icons.tsx";
 import { shrinkPhoto } from "../photo.ts";
 import { nameOf, usePlaces } from "../places.ts";
-import { dateIn, dayIn, PhotoPair, Skeleton, Title, toast, useLoad } from "../ui.tsx";
+import { dateIn, dayIn, PhotoPair, Safe, Skeleton, Title, toast, useLoad } from "../ui.tsx";
 import { Board } from "../sign.tsx";
 import { Finder } from "./Home.tsx";
 import { mine } from "./saved.ts";
 import type { Page } from "./Site.tsx";
 
+const MyVoice = lazy(() => import("./Voice.tsx").then((m) => ({ default: m.MyVoice })));
 export const isOpen = (s: Report["status"]) => !["closed", "unconfirmed", "rejected", "fix_submitted"].includes(s);
 
 const step = (s: Report["status"]) => ({ submitted: 0, reopened: 0, assigned: 1, in_progress: 2, fix_submitted: 3, closed: 4, unconfirmed: 4, rejected: 0 })[s];
@@ -25,7 +26,7 @@ function Stages({ status, w }: { status: Report["status"]; w: Words }) {
 /** Everything that has happened, newest first. */
 export function Steps({ events, w, lang, places }: Page & { events: LogEntry[]; places: Places | null }) {
   const date = dateIn(lang);
-  const note = (kind: string, n: string | null) => !n ? "" : kind === "transferred" ? nameOf(places, n, w, lang) : w[`${kind === "assigned" ? "d_" : kind === "priority" ? "pr_" : "n_"}${n}` as keyof Words] ?? "";
+  const note = (kind: string, n: string | null) => !n ? "" : ["merged", "grouped"].includes(kind) ? n : kind === "transferred" ? nameOf(places, n, w, lang) : w[`${kind === "assigned" ? "d_" : kind === "priority" ? "pr_" : "n_"}${n}` as keyof Words] ?? "";
   return <ol className="time">{[...events].reverse().map((e, i) => { const n = note(e.kind, e.note); return <li key={i}><b>{w[`e_${e.kind}`]}</b>{n && <div>{n}</div>}<div className="small mute">{date(e.at, true)}</div></li>; })}</ol>;
 }
 /** One block of colour that answers the only question people come with: where is it now? */
@@ -79,6 +80,7 @@ export function Track({ token, w, lang }: Page & { token: string }) {
   }
   if (!r) return error ? <><Title>{w.nav_track}</Title><p className="err" role="alert">{error === "not_found" ? w.badLink : w[error]}</p><button className="alt" onClick={reload}>{w.retry}</button></> : <Skeleton label={w.wait} rows={4} />;
   const open = isOpen(r.status), writable = open || r.status === "fix_submitted";
+  const spoken = r.events.filter((e) => e.kind === "voice_added" || e.kind === "voice_removed").at(-1)?.kind === "voice_added";
   const mine = r.photos.filter((p) => p.kind === "before").length, link = `${location.origin}${location.pathname}#/track/${r.ref}`;
   return <>
     {(problem || error) && <p className="err" role="alert">{w[(problem ?? error)!]}</p>}
@@ -87,9 +89,10 @@ export function Track({ token, w, lang }: Page & { token: string }) {
       {r.status === "closed" && r.first && (r.rating ? <p><b>{w.thanks} {w.rated}</b></p> : <div role="group" aria-label={w.rate}><b>{w.rate}</b><div className="stars">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-label={String(n)} disabled={busy} onClick={() => act("rate_fix", { p_rating: n })}><Icon name="star" /></button>)}</div><p className="small">{w.rateHelp}</p></div>)}
     </State>
     <div className="split"><div>
-      {(r.description || r.photos.length > 0 || (r.first && open)) && <section className="card">{r.description && <p className="said">{r.description}</p>}
+      {(r.description || r.photos.length > 0 || (r.first && (open || spoken))) && <section className="card">{r.description && <p className="said">{r.description}</p>}
         {r.photos.length > 0 && <PhotoPair photos={r.photos} load={(id) => rpc<string>("report_photo", { p_token: token, p_photo: id })} words={{ before: w.before, after: w.after, none: w.noPhoto, wait: open ? w.afterWait : w.noPhoto, close: w.close }} />}
-        {r.first && open && mine < 3 && <><input className="file" type="file" id="extra" accept="image/*" disabled={busy} onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ""; }} /><label className="btn alt" htmlFor="extra"><Icon name="camera" />{mine ? w.addPhoto : w.take}</label></>}</section>}
+        {r.first && open && mine < 3 && <><input className="file" type="file" id="extra" accept="image/*" disabled={busy} onChange={(e) => { void addPhoto(e.target.files?.[0]); e.target.value = ""; }} /><label className="btn alt" htmlFor="extra"><Icon name="camera" />{mine ? w.addPhoto : w.take}</label></>}
+        {r.first && (open || spoken) && <Safe w={w}><Suspense><MyVoice key={String(spoken)} w={w} lang={lang} token={token} spoken={spoken} reload={reload} /></Suspense></Safe>}</section>}
       {r.first && (writable || r.messages.length > 0) && <section className="card"><h2>{w.messages}</h2>
         <ol className="chat">{r.messages.map((m, i) => <li key={i} className={m.staff ? "" : "mine"}><p>{m.body}</p><span className="small mute">{m.staff ? w.council : w.you} · {date(m.at, true)}</span></li>)}</ol>
         {writable && <form onSubmit={write}><label htmlFor="msg">{w.msg}</label><textarea id="msg" rows={2} maxLength={1000} required value={text} aria-invalid={Boolean(said)} aria-describedby={said ? "msg-wrong" : undefined} onChange={(e) => { setText(e.target.value); setSaid(null); }} />{said && <p id="msg-wrong" className="wrong" role="alert">{w[said]}</p>}<button className="after" disabled={busy}>{w.msgSend}</button></form>}</section>}

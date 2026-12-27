@@ -1,5 +1,5 @@
 // Reports made on this phone.
-import type { Category } from "../api.ts";
+import type { Category, Follow } from "../api.ts";
 
 export type Saved = { token: string; ref: string; category: Category };
 const MINE = "civicconnect.reports";
@@ -11,6 +11,11 @@ const NOTES = "civicconnect.notes";
 export const myNotes = (): string[] => { try { return JSON.parse(localStorage.getItem(NOTES) ?? "[]"); } catch { return []; } };
 export const rememberNote = (token: string) => { try { localStorage.setItem(NOTES, JSON.stringify([token, ...myNotes()].slice(0, 25))); } catch { /* private mode */ } };
 export const forgetAll = () => { try { localStorage.removeItem(MINE); localStorage.removeItem(NOTES); } catch { /* private mode */ } };
+
+/** The street this phone looks at. It never leaves the phone unless someone with an account follows it. */
+const STREET = "civicconnect.street";
+export const myStreet = (): Follow | null => { try { const s: Follow | null = JSON.parse(localStorage.getItem(STREET) ?? "null"); return s && s.council && Number.isFinite(s.lat) && Number.isFinite(s.lng) && [500, 1000, 2000].includes(s.radius) ? { name: s.name, council: s.council, lat: s.lat, lng: s.lng, radius: s.radius, area: s.area ?? null } : null; } catch { return null; } };
+export const keepStreet = (s: Follow | null) => { try { if (s) localStorage.setItem(STREET, JSON.stringify(s)); else localStorage.removeItem(STREET); } catch { /* private mode */ } };
 
 /** An unfinished complaint, kept on this phone for a day so a closed tab loses nothing. Its key is kept too, so sending again after a lost answer still makes one report. */
 export type Draft = { at: number; token?: string; step: number; category: Category | null; district: string; council: string; point: { lat: number; lng: number } | null; place: string; description: string };

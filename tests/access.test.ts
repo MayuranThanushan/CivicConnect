@@ -30,7 +30,7 @@ test("a signed-in person who is not staff is refused", async () => {
 test("signed-out visitors can run only the resident functions", async () => {
   const { rows } = await db.pg.query<{ proname: string }>(
     "select proname from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute') order by 1");
-  expect(rows.map((r) => r.proname)).toEqual(["add_evidence", "answer_fix", "check_ref", "create_report", "get_notices", "get_places", "join_report", "my_notes", "nearby_issues", "public_activity", "public_issues", "public_overview", "rate_fix", "report_photo", "send_message", "send_note", "track_report", "withdraw_report"]);
+  expect(rows.map((r) => r.proname)).toEqual(["add_evidence", "add_voice", "answer_fix", "check_ref", "council_month", "create_report", "get_notices", "get_places", "get_rounds", "join_report", "my_notes", "nearby_issues", "public_activity", "public_issues", "public_overview", "rate_fix", "report_photo", "report_voice", "send_message", "send_note", "storm_now", "street_view", "track_report", "withdraw_report"]);
 });
 
 test("no web role can reach the tables or internal functions", async () => {

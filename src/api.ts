@@ -6,7 +6,7 @@ export type Category = (typeof CATEGORIES)[number];
 export type Department = (typeof DEPARTMENTS)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type Status = "submitted" | "assigned" | "in_progress" | "fix_submitted" | "closed" | "unconfirmed" | "reopened" | "rejected";
-export type EventKind = "submitted" | "assigned" | "started" | "blocked" | "fix_submitted" | "confirmed" | "reopened" | "rejected" | "overdue" | "joined" | "others_confirmed" | "auto_closed" | "auto_confirmed" | "photo_removed" | "priority" | "transferred" | "photo_added";
+export type EventKind = "submitted" | "assigned" | "started" | "blocked" | "fix_submitted" | "confirmed" | "reopened" | "rejected" | "overdue" | "joined" | "others_confirmed" | "auto_closed" | "auto_confirmed" | "photo_removed" | "priority" | "transferred" | "photo_added" | "merged" | "grouped" | "voice_added" | "voice_removed";
 export type Role = "field" | "officer" | "manager" | "admin";
 export type Photo = { id: string; kind: "before" | "after" };
 export type LogEntry = { kind: EventKind; note: string | null; at: string; actor?: string | null };
@@ -32,7 +32,18 @@ export const NOTE_KINDS = ["question", "idea", "thanks"] as const;
 export type Note = { id: string; kind: (typeof NOTE_KINDS)[number]; council: string; body: string; created_at: string; reply: string | null; done_at: string | null; name?: string | null; author?: string | null };
 export type NoticeKind = "info" | "works" | "warning";
 export type Notice = { id: string; council: string | null; kind: NoticeKind; title: string; body: string; ends_on: string; created_at: string; author?: string | null; ended?: boolean };
-export type Alerts = { unread: number; rows: { id: string; ref: string | null; category: Category | null; kind: EventKind | "message" | "note_new" | "note_reply" | "notice"; note: string | null; at: string; unread: boolean }[] };
+export const ROUND_KINDS = ["mixed", "food", "recycling", "garden"] as const;
+/** When a truck comes to an area. "days" are weekdays, 0 is Sunday. */
+export type Round = { id: string; area: string; kind: (typeof ROUND_KINDS)[number]; days: number[]; starts: string | null };
+export type Storm = { council: string | null; until: string };
+/** A place someone wants news about, rounded to about 100 metres. */
+export type Follow = { id?: string; name: string; council: string; lat: number; lng: number; radius: number; area: string | null };
+export type StreetView = { open: number; fixed: number; rows: { ref: string; category: Category; status: Status; due_at: string; at: string; metres: number; lat: number; lng: number }[]; rounds: Round[]; storm: string | null; notices: Notice[] };
+export type Month = { month: string; received: number; fixed: number; on_time: number; days: number | null; before: number; thanks: number; top: { id: Category; n: number }[] };
+export type Sound = { type: string; data: string };
+export type Context = { similar: { id: string; ref: string; place: string; status: Status; created_at: string; people: number; metres: number }[]; times: number; joined: { id: string; ref: string }[]; into: { id: string; ref: string } | null; voice: boolean };
+export type Trouble = { id: string; ref: string; category: Category; council: string; place: string; lat: number; lng: number; times: number; back: number; last_at: string };
+export type Alerts = { unread: number; rows: { id: string; ref: string | null; category: Category | null; kind: EventKind | "message" | "note_new" | "note_reply" | "notice" | "area_new" | "area_fixed"; note: string | null; at: string; unread: boolean }[] };
 export type Insights = { weeks: Weeks; received: [number, number]; fixed: [number, number]; days: [number | null, number | null]; unassigned: number; districts: { id: string; open: number }[] | null;
   crew: { id: string; name: string; department: Department; council: string; open: number; overdue: number; fixed: number }[]; recent: { id: string; ref: string; category: Category; kind: EventKind; note: string | null; at: string; actor: string | null }[] };
 export type View = "new" | "open" | "waiting" | "closed" | "active" | "all";
@@ -54,7 +65,7 @@ export type StaffRow = { id: string; name: string; email: string | null; role: R
 
 const BASE: string = import.meta.env.VITE_SUPABASE_URL ?? "";
 const KEY: string = import.meta.env.VITE_SUPABASE_KEY ?? "";
-const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "guest_limit", "already", "not_found", "not_allowed", "changed", "two_step", "taken", "no_account", "rude", "paused", "too_many_notes"] as const;
+const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "guest_limit", "already", "not_found", "not_allowed", "changed", "two_step", "taken", "no_account", "rude", "paused", "too_many_notes", "three_places", "bad_voice"] as const;
 export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "slow_down" | "weak" | "bigPhoto" | "smallPhoto" | "blankPhoto" | "unknown";
 export class ApiError extends Error { constructor(public code: ErrorCode) { super(code); } }
 export const codeOf = (e: unknown): ErrorCode => (e instanceof ApiError ? e.code : "unknown");
@@ -128,6 +139,8 @@ export function arriveFromEmail(hash: string): string | null {
 export async function signOut() {
   const s = session();
   forget();
+  // Nor see which street this one lives in. The account still knows it.
+  localStorage.removeItem("civicconnect.street");
   // The next person on this phone must not get these alerts.
   void navigator.serviceWorker?.getRegistration().then((r) => r?.pushManager?.getSubscription()).then((p) => p?.unsubscribe()).catch(() => {});
   if (s) await post("/auth/v1/logout", {}, s.access).catch(() => {});

@@ -3,6 +3,7 @@ import { codeOf, PRIORITIES, staffRpc, type ErrorCode, type JobDetail, type LogE
 import { Icon, Tile } from "../icons.tsx";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
 import { agoIn, PhotoPair, PriorityTag, Skeleton, Title, useLoad } from "../ui.tsx";
+import { Around } from "./Context.tsx";
 import { BLOCKED, Choice, council, CouncilChoice, date, departmentName, departmentOptions, LOG, REPLIES, status, w } from "./shared.tsx";
 
 const LiveMap = lazy(() => import("../public/LiveMap.tsx")), ago = agoIn("en");
@@ -40,12 +41,13 @@ export function Detail({ id, me, places, leave }: { id: string; me: Profile; pla
   async function write(e: FormEvent) { e.preventDefault(); if (text.trim() && await act("staff_message", { p_body: text, p_internal: internal })) setText(""); }
   const leads = me.role !== "field", active = ["submitted", "assigned", "in_progress", "reopened"].includes(j.status), giving = leads && ["submitted", "reopened", "assigned"].includes(j.status);
   const department = pick.department || j.department, crew = j.crew.filter((c) => c.department === department);
-  const note = (e: LogEntry) => !e.note ? "" : e.kind === "assigned" ? departmentName(e.note as JobDetail["department"]) : e.kind === "transferred" ? council(places, e.note) : w[`${e.kind === "priority" ? "pr_" : "n_"}${e.note}` as keyof typeof w];
+  const note = (e: LogEntry) => !e.note ? "" : ["merged", "grouped"].includes(e.kind) ? e.note : e.kind === "assigned" ? departmentName(e.note as JobDetail["department"]) : e.kind === "transferred" ? council(places, e.note) : w[`${e.kind === "priority" ? "pr_" : "n_"}${e.note}` as keyof typeof w];
   const from = Date.parse(j.created_at), due = Date.parse(j.due_at), used = Math.min(100, Math.max(3, ((Date.now() - from) / Math.max(1, due - from)) * 100));
   const log = <section className="card"><h2>Activity log</h2><ol className="time">{[...j.events].reverse().map((e, i) => <li key={i}><b>{LOG[e.kind]}</b>{e.note && <div>{note(e)}</div>}<div className="small mute">{date(e.at, true)} · {e.actor ?? (AUTOMATIC.includes(e.kind) ? "Automatic" : "Citizen")}</div></li>)}</ol></section>;
   return <>{back}<div className="head"><Tile c={j.category} /><div><Title>{w[j.category]}</Title><span className="mute"><span className="nums">{j.ref}</span> · {j.place}</span></div><div className="push"><PriorityTag p={j.priority} w={w} /><span className="row">{status(j)}</span></div></div>
     {(problem || error) && <p className="err" role="alert">{problem === "changed" ? "Someone else updated this complaint. Here is the latest." : w[(problem ?? error)!]}</p>}
     <div className={`split${active ? " act" : ""}`}><div>
+      <Around j={j} leads={leads} act={act} />
       {active && <section className={`card sla${j.overdue ? " is-late" : ""}`}><div className="row"><b className={j.overdue ? "bad" : ""}>{j.overdue ? "Was due" : "Due"} {ago(j.due_at)}</b><span className="mute small push">{date(j.due_at)}</span></div><span className="track"><span style={{ width: `${used}%` }} /></span></section>}
       <section className="card"><dl className="facts"><div><dt>Place</dt><dd>{j.place}</dd></div><div><dt>Council</dt><dd>{council(places, j.council)}</dd></div><div><dt>Department</dt><dd>{departmentName(j.department)}</dd></div><div><dt>Given to</dt><dd>{j.assignee ?? "Nobody yet"}</dd></div>
         <div><dt>Filed</dt><dd>{date(j.created_at, true)}</dd></div><div><dt>People reporting</dt><dd>{j.people}</dd></div>{j.reopened_count > 0 && <div><dt>Reopened</dt><dd>{j.reopened_count}×</dd></div>}

@@ -4,6 +4,7 @@ import { Bars, Island, Trend } from "../charts.tsx";
 import { Icon, Tile } from "../icons.tsx";
 import { agoIn, Blank, dayIn, PriorityTag, Skeleton, Title, useFresh, useLoad } from "../ui.tsx";
 import { keepFilters } from "./List.tsx";
+import { StormSwitch, TroubleSpots } from "./Watch.tsx";
 import { BLOCKED, council, CouncilChoice, departmentName, Face, LOG, w } from "./shared.tsx";
 
 const daysLate = (due: string) => Math.max(1, Math.ceil((Date.now() - Date.parse(due)) / 86_400_000));
@@ -40,10 +41,12 @@ export function Dashboard({ me, places, leave }: { me: Profile; places: Places |
         <Act n={d.overdue} kind={d.overdue ? "late" : "calm"} go={open("late")}>{d.overdue === 1 ? "is late" : "are late"}</Act>
         <Act n={d.waiting} kind="wait" go={open("", "waiting")}>waiting for a citizen’s yes</Act>
         <Act n={d.open} kind="calm" go={open("")}>open in all</Act></div>
+      {["manager", "admin"].includes(me.role) && <StormSwitch where={me.council ?? (where || null)} places={places} />}
       <div className="thirds"><div><section className="card"><div className="row"><h2>Do these first</h2>{late.length > 0 && <a className="btn alt push" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(share)}`}>Share the late list on WhatsApp</a>}</div>
         {d.attention.length === 0 ? <Blank icon="check">Nothing is late.</Blank> : <><ul className="attention">{d.attention.slice(0, 8).map((a) => <li key={a.id}><Tile c={a.category} /><span><a href={`#/staff/c/${a.id}`}>{w[a.category]}, {a.place}</a>
           <span className="small mute">{a.ref} · {departmentName(a.department)}{!me.council && ` · ${council(places, a.council)}`} · {a.reason ? BLOCKED.find(([k]) => k === a.reason)?.[1] : "No reason given"}{a.late_step === 2 && " · With the council manager"}</span></span>
           <span className="ends">{a.late_step > 0 && <span className="tag late">{count(daysLate(a.due_at), "day")} late</span>}{a.reopened_count >= 2 && <span className="tag late">Reopened {a.reopened_count}×</span>}<PriorityTag p={a.priority} w={w} /></span></li>)}</ul>{d.attention.length > 8 && <button className="alt after" onClick={open("late")}>See all {d.attention.length}</button>}</>}</section>
+        <TroubleSpots where={me.council ? "" : where} places={places} all={!me.council && !where} />
         <section className="card"><h2>Field team</h2>{x.crew.length === 0 ? <Blank icon="people">No field workers yet.</Blank> : <ul className="crew">{x.crew.map((c) => <li key={c.id}><Face name={c.name} /><span><b>{c.name}</b><span className="small mute">{departmentName(c.department)}{!me.council && `, ${council(places, c.council)}`} · {c.fixed} fixed in 30 days</span></span><span className="row">{c.overdue > 0 && <span className="tag late">{c.overdue} late</span>}<b className="nums">{c.open} open</b></span></li>)}</ul>}</section></div>
         <section className="card"><h2>Latest activity</h2>{x.recent.length === 0 ? <Blank icon="list">Nothing yet.</Blank> : <ol className="time">{x.recent.map((r, i) => <li key={i}><a href={`#/staff/c/${r.id}`}>{r.ref}</a> {r.kind === "overdue" ? `Late. ${w[`n_${r.note}` as keyof typeof w]}` : LOG[r.kind]}<div className="small mute">{r.actor && `${r.actor} · `}{ago(r.at)}</div></li>)}</ol>}</section></div>
     </>}

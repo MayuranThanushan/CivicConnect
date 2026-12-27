@@ -27,7 +27,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) addEventListener("load
     const { active } = await navigator.serviceWorker.ready;
     await document.fonts.ready;
     // Fetched after the first page has opened, so these also work with no signal.
-    await Promise.all([import("./public/Track.tsx"), import("./public/Explore.tsx"), import("./public/Account.tsx")]);
+    await Promise.all([import("./public/Track.tsx"), import("./public/Explore.tsx"), import("./public/Account.tsx"), import("./public/Street.tsx")]);
     active?.postMessage(performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.startsWith(location.origin)));
   }).catch(() => { /* an extra: the site works without it */ });
 });

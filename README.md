@@ -10,6 +10,10 @@ This is a personal freelance project. It is not an official government service.
 - Report any of 28 kinds of problem in four short steps, as a guest or with an account. Find the spot by searching for a street, following the phone's location or dragging the pin. An unfinished report is kept for a day
 - Track it by reference number, message the council, confirm or reopen the fix, and rate it. A report sent by mistake can be taken back before work starts
 - An account puts the reports that need an answer first, and takes the answer right there. It can be deleted by its owner at any time
+- Say it instead of typing it: a voice message of up to a minute, heard only by that person and the council staff on the job
+- Look up a street without an account: what is broken, what got fixed, which works are planned and when the garbage truck comes. Someone with an account can follow up to three streets, and is told about news there and about collection the evening before
+- See emergency numbers and the four problems that go first while storm mode is on
+- Share one month of a council as a picture, made from its own reports
 - Ask the council a question, share an idea or say thank you, without filing a complaint
 - See on the front page what teams across the country are doing now
 - Add their name to a problem a neighbour already reported
@@ -26,7 +30,7 @@ This is a personal freelance project. It is not an official government service.
 | Manager | Everything an officer does, plus see late work passed up to them, and manage the staff of one council |
 | Administrator | See every council, add councils, set deadlines and starting priorities, manage all staff |
 
-Officers and managers start on "Today": what needs a person, what is late, what waits for a citizen. "Numbers" holds the charts, tables and spreadsheet. They can see complaints as a list, a board or a map, change many at once, send ready replies in three languages, answer messages from citizens, and find anything with Ctrl+K. Managers can publish notices. Field workers get job cards with directions, and can sort them by distance.
+Officers and managers start on "Today": what needs a person, what is late, what waits for a citizen. "Numbers" holds the charts, tables and spreadsheet. They can see complaints as a list, a board or a map, change many at once, send ready replies in three languages, answer messages from citizens, and find anything with Ctrl+K. The page of a complaint shows the same problem reported nearby, so several reports become one job and everyone who reported it is told. "These keep breaking" names spots with three or more reports of one kind in a year. Managers can publish notices, enter garbage collection days, and turn on storm mode, which puts floods, blocked drains, fallen trees and open manholes first. Field workers get job cards with directions, and can sort them by distance.
 
 It works on phones and computers, in light and dark mode.
 
@@ -99,18 +103,18 @@ They exist only on your computer. Local data is kept in `.local-data`; stop the 
 | `src/sign.tsx` | The name board |
 | `src/fonts/` | Typefaces, cut down for slow connections |
 | `src/charts.tsx`, `src/island.ts` | Charts, and the district shapes of the island map |
-| `src/i18n.ts` | Sinhala, Tamil and English wording |
+| `src/i18n.ts`, `src/more-words.ts` | Sinhala, Tamil and English wording. The second file loads later, so the first page stays small |
 | `supabase/migrations/` | Tables and all rules: who can do what, and in which order |
 | `supabase/places.sql` | Districts, councils, departments, categories and deadlines |
 | `supabase/functions/send-alerts/` | Sends email, text and phone alerts once connected |
-| `supabase/schedule.sql` | Hourly check for late work, nightly erasing of old details |
+| `supabase/schedule.sql` | Hourly check for late work, nightly erasing of old details, evening reminder of collection days |
 | `dev/` | Local stand-in for Supabase. Never used online |
 | `tests/`, `e2e/` | Database and server tests, browser journeys |
 | `docs/DEPLOY.md` | Putting it online, backups and restoring |
 
 Built with TypeScript, React, Leaflet with OpenStreetMap, and Postgres on Supabase. Place search by Nominatim, from OpenStreetMap. Icons from Lucide (ISC), typefaces Anek by Ek Type and Yaldevi by Mooniak (both OFL). District shapes from geoBoundaries, made from data © OpenStreetMap contributors (ODbL).
 
-The complaints, people and notices in the local copy are invented.
+The complaints, people, notices and collection days in the local copy are invented.
 
 ## Tools
 
@@ -125,5 +129,7 @@ The complaints, people and notices in the local copy are invented.
 ## Not finished
 
 - The Sinhala and Tamil wording needs checking by native speakers
+- Collection days come from each council. None are built in, because no free, reliable list was found
+- Voice messages are not written out or checked by a program. An officer can delete an unsuitable one. Recording has been tried with a pretend microphone, not on real phones
 - Deadlines and the map centre of each council are estimates, not official figures
 - It has never run on a live Supabase or Cloudflare account

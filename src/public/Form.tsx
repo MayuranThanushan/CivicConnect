@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { codeOf, DEPARTMENTS, rpc, signedIn, staffRpc, type Category, type Nearby } from "../api.ts";
+import { codeOf, DEPARTMENTS, rpc, signedIn, staffRpc, type Category, type Nearby, type Sound } from "../api.ts";
 import { Icon } from "../icons.tsx";
 import { badPlace, badText, districtAt, enoughWords } from "../check.ts";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
@@ -10,8 +10,9 @@ import { LocationHelp, useAllowed, type Trouble } from "./Locate.tsx";
 import { PlaceSearch } from "./PlaceSearch.tsx";
 import { draft, newToken, remember, saveDraft, savePhotos } from "./saved.ts";
 import type { Page } from "./Site.tsx";
+import { StormWatch } from "./StormWatch.tsx";
 
-const MapPicker = lazy(() => import("./MapPicker.tsx"));
+const MapPicker = lazy(() => import("./MapPicker.tsx")), Voice = lazy(() => import("./Voice.tsx"));
 
 /** Used by citizens, and by staff taking a complaint by phone or in person. "only" is the one council that staff member works for. */
 export function Form({ w, lang, start, category: first, staff, only }: Page & { start?: Point; category?: Category; staff?: boolean; only?: string | null }) {
@@ -25,7 +26,7 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
   const [district, setDistrict] = useState(kept?.district ?? ""), [councilId, setCouncil] = useState(kept?.council ?? "");
   const [point, setPoint] = useState<(Point & { exact?: boolean }) | null>(kept?.point ?? null);
   const [place, setPlace] = useState(kept?.place ?? ""), [description, setDescription] = useState(kept?.description ?? "");
-  const [photos, setPhotos] = useState<string[]>(kept?.photos ?? []), [near, setNear] = useState<Nearby[]>([]);
+  const [photos, setPhotos] = useState<string[]>(kept?.photos ?? []), [near, setNear] = useState<Nearby[]>([]), [voice, setVoice] = useState<Sound | null>(null);
   const [busy, setBusy] = useState<"" | "photo" | "sending" | "locating">("");
   const [error, setError] = useState(""), [tried, setTried] = useState(0), [guessed, setGuessed] = useState(false), [noLocation, setNoLocation] = useState(""), [trouble, setTrouble] = useState<Trouble>(""), [following, setFollowing] = useState(false), [rough, setRough] = useState(0), [sure, setSure] = useState(0), [look, setLook] = useState<(Point & { zoom: number }) | null>(null), [handOver, setHandOver] = useState(""), [waiting, setWaiting] = useState(false);
   const alert = useRef<HTMLParagraphElement>(null), [turn, setTurn] = useState(0);
@@ -105,7 +106,7 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
   /** What is wrong in a step, by the id of the field it belongs to. */
   const wrongs = (n: number): Record<string, string> => Object.fromEntries((n === 1 ? [["find", !category && w.needType]]
     : n === 2 ? [["spot", !point ? w.needPin : !districtAt(point) ? w.atSea : ""], [district ? "council" : "district", !council && w.needCouncil], ["council", far && w.outside_area], ["place", said(badPlace(place))]]
-    : n === 3 ? [["more", said(badText(description)) || (category === "other" && !enoughWords(description) && w.needWords)]] : []).filter(([, m]) => m) as [string, string][]);
+    : n === 3 ? [["more", said(badText(description)) || (category === "other" && !voice && !enoughWords(description) && w.needWords)]] : []).filter(([, m]) => m) as [string, string][]);
   // Nothing is marked wrong until the person tries to go on. After that, each mark goes away as soon as it is put right.
   const wrong = tried === step ? wrongs(step) : {};
   const mark = (id: string) => ({ "aria-invalid": Boolean(wrong[id]), "aria-describedby": wrong[id] && `${id}-wrong` });
@@ -118,10 +119,13 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
     for (const n of [1, 2, 3]) if (Object.keys(wrongs(n)).length) return stop(n);
     setError(""); setBusy("sending");
     try {
+      // "Something else" needs a few words. When it was only spoken, a line says so.
+      const m = voice && (await import("../more-words.ts")).more[lang], said = description.trim() || !m || category !== "other" ? description : m.voice_only;
       const { ref } = await (staff ? staffRpc : rpc)<{ ref: string }>(staff ? "staff_report" : "create_report",
-        { p_token: token, p_council: council!.id, p_category: category, p_lat: point!.lat, p_lng: point!.lng, p_place: place, p_description: description, p_photo: photos[0] ?? null });
+        { p_token: token, p_council: council!.id, p_category: category, p_lat: point!.lat, p_lng: point!.lng, p_place: place, p_description: said, p_photo: photos[0] ?? null });
       // The complaint is safe now. If a further photo fails, it can be added on the next page.
       try { for (; extras.current < photos.length; extras.current++) await rpc("add_evidence", { p_token: token, p_photo: photos[extras.current] }); } catch { toast(w.photoLater); }
+      if (m) try { await rpc("add_voice", { p_token: token, p_audio: voice.data }); } catch { toast(m.voice_later); }
       finish(ref, category!);
     } catch (e) { setBusy(""); const lost = codeOf(e) === "offline"; setWaiting(lost); setError(lost ? w.willSend : w[codeOf(e)]); }
   }
@@ -150,10 +154,10 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
     <div className="filing"><div data-early={step < 4 || undefined}><Title>{staff ? "Take a call" : w.nav_report}</Title>{staff && <p className="lead">Write down a problem someone reports by phone or in person.</p>}
     <ol className="progress" aria-hidden="true">{heads.map((h, i) => <li key={h} className={i < step ? "on" : ""} />)}</ol>
     {failed && <p className="err" role="alert">{w.offline} <button className="link" onClick={retry}>{w.retry}</button></p>}
-    {kept && <div className="note blue row"><span>{w.draft}</span><button className="alt push" onClick={() => { saveDraft(null); setKept(null); setToken(newToken()); setPhotos([]); setCategory(first ?? null); setDistrict(""); setCouncil(""); setPoint(null); setPlace(""); setDescription(""); go(first ? 2 : 1); }}>{w.startOver}</button></div>}
+    {kept && <div className="note blue row"><span>{w.draft}</span><button className="alt push" onClick={() => { saveDraft(null); setKept(null); setToken(newToken()); setPhotos([]); setVoice(null); setCategory(first ?? null); setDistrict(""); setCouncil(""); setPoint(null); setPlace(""); setDescription(""); go(first ? 2 : 1); }}>{w.startOver}</button></div>}
     <section className="card"><p className="small mute">{w.stepOf.replace("{0}", String(step))}{step < 4 && ` · ${w.mustNote}`}</p><h2 className={step === 1 ? "must" : undefined} ref={heading} tabIndex={-1}>{heads[step - 1]}</h2>
 
-    {step === 1 && <><div className="search"><Icon name="search" /><input id="find" type="search" {...mark("find")} aria-label={w.find} placeholder={w.find} value={search} onChange={(e) => setSearch(e.target.value)} /></div>{Wrong("find")}
+    {step === 1 && <>{!staff && <StormWatch w={w} lang={lang} card />}<div className="search"><Icon name="search" /><input id="find" type="search" {...mark("find")} aria-label={w.find} placeholder={w.find} value={search} onChange={(e) => setSearch(e.target.value)} /></div>{Wrong("find")}
       <fieldset aria-required="true" role="radiogroup"><legend className="hidden">{w.type}</legend>{groups.map(({ d, list }) => <div key={d} className="kind"><h3>{w[`d_${d}`]}</h3><div className="pick">{list.map(({ code }) => <label key={code}><input type="radio" name="category" checked={category === code} onChange={() => { setCategory(code); setError(""); }} /><Icon name={code} /><span>{w[code]}</span></label>)}</div></div>)}</fieldset>
       {places && shown.length === 0 && <p className="mute">{w.noMatch} <button className="link" onClick={() => setSearch("")}>{w.all}</button></p>}</>}
 
@@ -177,11 +181,11 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
       <div className="trio">{photos.map((p, i) => <figure key={i}><span className="shot"><img src={photoUrl(p)} alt={i ? `${w.yourPhoto} ${i + 1}` : w.yourPhoto} /></span><button type="button" className="off" aria-label={w.dropPhoto} onClick={() => setPhotos(photos.filter((_, n) => n !== i))}><Icon name="x" /></button></figure>)}
         {photos.length < 3 && <div><input className="file" type="file" id="photo" accept="image/*" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} /><label className="drop" htmlFor="photo"><Icon name="camera" /><b>{busy === "photo" ? w.wait : photos.length ? w.addPhoto : w.take}</b><span className="small mute">{w.photoMax}</span></label></div>}</div>
       <p className="small mute">{w.warn}</p>
-      <label htmlFor="more">{w.desc}</label><textarea id="more" aria-required={category === "other"} {...mark("more")} rows={4} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />{Wrong("more")}{description.length > 800 && <p className="small mute nums">{description.length} / 1000</p>}</>}
+      <label htmlFor="more">{w.desc}</label><textarea id="more" aria-required={category === "other"} {...mark("more")} rows={4} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />{Wrong("more")}{description.length > 800 && <p className="small mute nums">{description.length} / 1000</p>}{!staff && <Safe w={w}><Suspense><Voice lang={lang} value={voice} set={setVoice} /></Suspense></Safe>}</>}
 
     {step === 4 && council && category && info && <><dl className="check"><Line n={1} name={w.problem}><span className="row">{w[category]}</span></Line>
       <Line n={2} name={w.where}>{place}<div className="small mute">{w.goesTo}: {councilName(council, w, lang)}, {w[`d_${info.department}`]}</div></Line>
-      <Line n={3} name={w.details}>{description || (!photos.length && "–")}{photos.length > 0 && <span className="thumbs after">{photos.map((p, i) => <span className="shot" key={i}><img src={photoUrl(p)} alt={`${w.yourPhoto} ${i + 1}`} /></span>)}</span>}</Line></dl>
+      <Line n={3} name={w.details}>{description || (!photos.length && !voice && "–")}{voice && <div className="small"><Icon name="mic" /> {w.e_voice_added}</div>}{photos.length > 0 && <span className="thumbs after">{photos.map((p, i) => <span className="shot" key={i}><img src={photoUrl(p)} alt={`${w.yourPhoto} ${i + 1}`} /></span>)}</span>}</Line></dl>
       {!staff && <p className="small mute">{w.privacy} {!signedIn() && w.guestNote} <a href="#/privacy">{w.privacyLink}</a></p>}</>}
     </section>
     <p ref={alert} className="err" role="alert">{error}</p>

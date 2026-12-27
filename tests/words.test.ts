@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
-import { words, type Language } from "../src/i18n.ts";
+import { enoughWords } from "../src/check.ts";
+import { words as first, type Language } from "../src/i18n.ts";
+import { more } from "../src/more-words.ts";
 
+// Both files together: nothing may be in one of them twice under the same name.
+const words = { en: { ...first.en, ...more.en }, si: { ...first.si, ...more.si }, ta: { ...first.ta, ...more.ta } };
 const all = Object.entries(words.en), OTHER: [Language, RegExp][] = [["si", /[\u0D80-\u0DFF]/], ["ta", /[\u0B80-\u0BFF]/]];
 const slots = (s: string) => (s.match(/\{\d\}/g) ?? []).sort().join();
 
@@ -20,3 +24,5 @@ test("no line is left in another language's script", () => {
 test("nothing on the site sounds like a test, a template or a developer", () => {
   for (const [key, en] of all) expect(en, key).not.toMatch(/lorem|dummy|placeholder|localhost|todo|error code|invalid|submit(?!ted)|null|undefined| — /i);
 });
+test("a name stands for one line only", () => expect(Object.keys(more.en).filter((k) => k in first.en)).toEqual([]));
+test("the line that stands in for a voice message is long enough to be accepted", () => { for (const l of ["en", "si", "ta"] as const) expect(enoughWords(more[l].voice_only), l).toBe(true); });

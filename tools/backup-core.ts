@@ -5,12 +5,14 @@ import { gunzipSync, gzipSync } from "node:zlib";
 export type Query = (sql: string, params?: unknown[]) => Promise<Record<string, any>[]>;
 // Parents before children, so everything can be put back in this order.
 const TABLES = ["settings", "holidays", "districts", "councils", "departments", "categories", "citizens", "staff", "issues", "reports", "photos", "messages", "events", "notices", "alerts_read", "notes"];
+// Who wants alerts belongs to sign-in accounts, which are not in a backup either.
+const LEFT_OUT = ["contact", "outbox", "push"];
 const MAGIC = Buffer.from("CIVIC1");
 
 export async function dump(query: Query): Promise<string[]> {
   await query("begin isolation level repeatable read read only");
   try {
-    const found = (await query("select tablename from pg_tables where schemaname = 'app'")).map((r) => r.tablename).sort();
+    const found = (await query("select tablename from pg_tables where schemaname = 'app'")).map((r) => r.tablename).filter((t) => !LEFT_OUT.includes(t)).sort();
     if (found.join() !== [...TABLES].sort().join()) throw new Error(`This backup tool does not match the database. Tables found: ${found.join(", ")}`);
     // Scrambled network addresses are left out: we promise to keep them for one day only.
     const lines: string[] = [];
@@ -33,7 +35,7 @@ export async function load(query: Query, lines: string[]) {
   try {
     await query(`lock table ${TABLES.map((t) => `app.${t}`).join(", ")}`);
     if ((await query("select 1 from app.issues limit 1")).length) throw new Error("This database already holds reports. Restore only into a new, empty one.");
-    await query(`truncate ${TABLES.map((t) => `app.${t}`).join(", ")} restart identity`);
+    await query(`truncate ${[...TABLES, ...LEFT_OUT].map((t) => `app.${t}`).join(", ")} restart identity`);
     for (const line of lines) {
       const table = line.slice(0, line.indexOf(" "));
       if (!TABLES.includes(table)) throw new Error("The backup file is damaged.");

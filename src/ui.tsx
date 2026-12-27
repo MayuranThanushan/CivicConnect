@@ -3,6 +3,7 @@ import { codeOf, staffRpc, type Alerts, type ErrorCode, type Photo, type Priorit
 import type { Language, Words } from "./i18n.ts";
 import { Icon, Tile, type IconName } from "./icons.tsx";
 import { photoUrl } from "./photo.ts";
+import { connectPhone } from "./push.ts";
 
 /** Loads data, and ignores answers that arrive after the page has moved on. */
 export function useLoad<T>(load: () => Promise<T>, key: string) {
@@ -107,6 +108,7 @@ export function AlertsBell({ staff, w, lang }: { staff: boolean; w: Words; lang:
   // With permission it also looks while the page is behind others, and tells the phone.
   useEffect(() => { if (may !== "granted") return; const timer = setInterval(() => { if (document.hidden) look(); }, 120_000); return () => clearInterval(timer); }, [may, look]);
   useEffect(() => { if (may === "granted" && data) tellPhone(data.rows, w); }, [may, data, w]);
+  useEffect(() => { if (may === "granted") void connectPhone(w).catch(() => { /* an extra */ }); }, [may, w]);
   const unread = seen ? 0 : data?.unread ?? 0;
   return <Pop label={unread ? `${unread > 99 ? "99+" : unread}, ${w.alerts}` : w.alerts} panel="alerts" button={<><Icon name="bell" />{unread > 0 && <span className="badge">{unread > 99 ? "99+" : unread}</span>}</>} onOpen={() => { setSeen(true); if (data?.unread) void staffRpc("read_alerts", { p_staff: staff }).catch(() => {}); }}>
     <div className="top-line"><b>{w.alerts}</b></div>{!data?.rows.length ? <Blank icon="bell">{w.noAlerts}</Blank> : <ul>{data.rows.map((a, i) => <li key={i}><a className={a.unread ? "new" : ""} href={goes(a, staff)}>{a.category ? <Tile c={a.category} small /> : <span className="tile sm"><Icon name={a.kind === "notice" ? "notice" : "talk"} /></span>}<span><b>{staff && a.kind === "message" ? w.msgCitizen : w[`e_${a.kind}`]}</b><br /><span className="small mute">{a.category ? `${w[a.category]} · ${a.ref}` : a.kind === "notice" ? a.note : w[`ask_${a.note as "idea"}`]} · {ago(a.at)}</span></span></a></li>)}</ul>}

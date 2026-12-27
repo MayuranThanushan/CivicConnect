@@ -34,6 +34,12 @@ self.addEventListener("fetch", (e) => {
   if (e.request.mode === "navigate" && u.origin === location.origin && u.pathname === "/") e.respondWith(page(e.request));
   else if (ours(u)) e.respondWith(file(e.request));
 });
+// An alert sent while the site is closed. It carries nothing, so no company in between learns anything from it.
+self.addEventListener("push", (e) => e.waitUntil((async () => {
+  let say = { title: "News about your report", body: "Open CivicConnect to see it." };
+  try { say = await (await (await caches.open("phone-words")).match("/phone-words")).json(); } catch { /* the words above */ }
+  await self.registration.showNotification(say.title, { body: say.body, tag: "civicconnect", icon: "/icon.svg", data: "#/account" });
+})()));
 // Pressing an alert opens the page it is about.
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

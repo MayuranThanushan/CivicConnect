@@ -3,9 +3,10 @@ import { codeOf, DEPARTMENTS, rpc, signedIn, staffRpc, type Category, type Nearb
 import { Icon } from "../icons.tsx";
 import { badPlace, badText, districtAt, enoughWords } from "../check.ts";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
-import { councilName, covers, findMe, guess, placeName, refusedLocation, usePlaces, type Point } from "../places.ts";
+import { councilName, covers, follow, guess, placeName, refusedLocation, usePlaces, type Point } from "../places.ts";
 import { Board } from "../sign.tsx";
 import { Safe, Title, toast } from "../ui.tsx";
+import { LocationHelp, useAllowed, type Trouble } from "./Locate.tsx";
 import { PlaceSearch } from "./PlaceSearch.tsx";
 import { draft, newToken, remember, saveDraft, savePhotos } from "./saved.ts";
 import type { Page } from "./Site.tsx";
@@ -26,7 +27,7 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
   const [place, setPlace] = useState(kept?.place ?? ""), [description, setDescription] = useState(kept?.description ?? "");
   const [photos, setPhotos] = useState<string[]>(kept?.photos ?? []), [near, setNear] = useState<Nearby[]>([]);
   const [busy, setBusy] = useState<"" | "photo" | "sending" | "locating">("");
-  const [error, setError] = useState(""), [tried, setTried] = useState(0), [guessed, setGuessed] = useState(false), [noLocation, setNoLocation] = useState(""), [rough, setRough] = useState(0), [sure, setSure] = useState(0), [look, setLook] = useState<(Point & { zoom: number }) | null>(null), [handOver, setHandOver] = useState(""), [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState(""), [tried, setTried] = useState(0), [guessed, setGuessed] = useState(false), [noLocation, setNoLocation] = useState(""), [trouble, setTrouble] = useState<Trouble>(""), [following, setFollowing] = useState(false), [rough, setRough] = useState(0), [sure, setSure] = useState(0), [look, setLook] = useState<(Point & { zoom: number }) | null>(null), [handOver, setHandOver] = useState(""), [waiting, setWaiting] = useState(false);
   const alert = useRef<HTMLParagraphElement>(null), [turn, setTurn] = useState(0);
   const council = places?.councils.find((c) => c.id === councilId), info = places?.categories.find((c) => c.code === category);
   const far = Boolean(council && point && !covers(council, point));
@@ -65,23 +66,35 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
       finish(r.ref, r.category);
     } catch (e) { setBusy(""); if (codeOf(e) === "changed") setNear((list) => list.filter((x) => x.id !== n.id)); setError(w[codeOf(e)]); }
   }
-  function pick(p: Point & { exact?: boolean }) {
-    setPoint(p); setNoLocation(""); setRough(0); setSure(0);
+  /** The person chose the spot, so the phone no longer moves the pin. */
+  function pick(p: Point & { exact?: boolean }) { unfollow(); put(p); }
+  function put(p: Point & { exact?: boolean }) {
+    setPoint(p); setNoLocation(""); setTrouble(""); setRough(0); setSure(0);
     if (only || (councilId && !guessed)) return;
     const c = places && guess(places, p);
     if (c) { setDistrict(c.district); setCouncil(c.id); setGuessed(true); }
   }
-  async function locate() {
-    setBusy("locating"); setNoLocation("");
-    try {
-      const me = await findMe((m) => setNoLocation(w.finding.replace("{0}", String(Math.max(5, Math.round(m))))));
-      if (!districtAt(me)) setNoLocation(w.abroad);
+  // Follows the phone until the reading is good. A rough one moves only the map, and the pin comes by itself when the phone knows better.
+  const quit = useRef(() => {}), allowed = useAllowed();
+  function unfollow() { quit.current(); quit.current = () => {}; setFollowing(false); setBusy((b) => (b === "locating" ? "" : b)); }
+  useEffect(() => { if (step !== 2) unfollow(); }, [step]);
+  useEffect(() => () => quit.current(), []);
+  function locate() {
+    unfollow(); setBusy("locating"); setFollowing(true); setNoLocation(""); setTrouble("");
+    const end = setTimeout(() => setFollowing(false), 72_000), stop = follow((me, ready) => {
+      if (!ready) return setNoLocation(w.finding.replace("{0}", String(Math.max(5, Math.round(me.accuracy)))));
+      setBusy("");
+      if (!districtAt(me)) { unfollow(); return setNoLocation(w.abroad); }
+      if (me.accuracy <= 25) setFollowing(false);
       // A computer often knows only the town. A pin there would be wrong, so only the map moves.
-      else if (me.accuracy > 1000) { setLook({ ...me, zoom: me.accuracy > 8000 ? 11 : 14 }); setNoLocation(w.onlyArea.replace("{0}", String(Math.max(1, Math.round(me.accuracy / 1000))))); }
-      else { pick({ lat: me.lat, lng: me.lng, exact: true }); setSure(me.accuracy); setRough(me.accuracy > 60 ? Math.round(me.accuracy / 10) * 10 : 0); }
-    } catch (e) { setNoLocation(refusedLocation(e) ? w.locOff : w.noLocation); }
-    setBusy("");
+      if (me.accuracy > 1000) { setLook({ ...me, zoom: me.accuracy > 8000 ? 11 : 14 }); setNoLocation(w.onlyArea.replace("{0}", String(Math.max(1, Math.round(me.accuracy / 1000))))); }
+      else { put({ lat: me.lat, lng: me.lng, exact: true }); setSure(me.accuracy); setRough(me.accuracy > 60 ? Math.round(me.accuracy / 10) * 10 : 0); }
+    }, (e) => { unfollow(); setNoLocation(""); setTrouble(refusedLocation(e) ? "blocked" : "off"); });
+    quit.current = () => { clearTimeout(end); stop(); };
   }
+  // Blocked before, and now allowed in the browser's settings: carry on without another tap.
+  const before = useRef(allowed);
+  useEffect(() => { if (before.current === "no" && allowed === "yes" && trouble === "blocked") locate(); before.current = allowed; }, [allowed, trouble]);
   async function choose(file: File | undefined) {
     if (!file) return;
     setError(""); setBusy("photo");
@@ -144,9 +157,11 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
       <fieldset aria-required="true" role="radiogroup"><legend className="hidden">{w.type}</legend>{groups.map(({ d, list }) => <div key={d} className="kind"><h3>{w[`d_${d}`]}</h3><div className="pick">{list.map(({ code }) => <label key={code}><input type="radio" name="category" checked={category === code} onChange={() => { setCategory(code); setError(""); }} /><Icon name={code} /><span>{w[code]}</span></label>)}</div></div>)}</fieldset>
       {places && shown.length === 0 && <p className="mute">{w.noMatch} <button className="link" onClick={() => setSearch("")}>{w.all}</button></p>}</>}
 
-    {step === 2 && <><div className="seek"><PlaceSearch w={w} lang={lang} places={places} onLook={(p) => { setNoLocation(""); setLook(p); }} onPin={(p, name) => { pick({ ...p, exact: true }); if (!place) setPlace(name.slice(0, 120)); }} />
-        <button type="button" className="alt" disabled={busy === "locating" || !places} onClick={() => void locate()}><Icon name="locate" />{busy === "locating" ? w.wait : w.locate}</button></div>
-      <p className="small warn" role="status">{noLocation || (rough ? w.rough.replace("{0}", String(rough)) : "")}</p>
+    {step === 2 && <><div className="seek"><PlaceSearch w={w} lang={lang} places={places} onLook={(p) => { unfollow(); setNoLocation(""); setTrouble(""); setLook(p); }} onPin={(p, name) => { pick({ ...p, exact: true }); if (!place) setPlace(name.slice(0, 120)); }} />
+        {/* The panel below has its own button while it shows. */}
+        {(busy === "locating" || (!trouble && (allowed !== "ask" || point))) && <button type="button" className="alt" disabled={busy === "locating" || !places} onClick={locate}><Icon name="locate" />{busy === "locating" ? w.wait : w.locate}</button>}</div>
+      <LocationHelp w={w} allowed={allowed} busy={busy === "locating"} trouble={trouble} pinned={Boolean(point)} onGo={locate} />
+      <p className="small warn" role="status">{noLocation || (rough ? w.rough.replace("{0}", String(rough)) : "")}{following && busy !== "locating" && ` ${w.locKeep}`}</p>
       <p className="lab must">{w.tap}</p>
       <div className="mapbox" id="spot" tabIndex={-1} {...mark("spot")}><Safe w={w}><Suspense fallback={w.wait}><MapPicker council={council} value={point} sure={sure} look={look} onPick={pick} label={w.tap} /></Suspense></Safe></div>{Wrong("spot")}
       {!only && <div className="two-fields"><div><label htmlFor="district">{w.district}</label><select id="district" aria-required="true" {...mark("district")} value={district} onChange={(e) => { setDistrict(e.target.value); setCouncil(""); setGuessed(false); }}><option value="">{w.choose}</option>{places?.districts.map((d) => <option key={d.id} value={d.id}>{placeName(d, lang)}</option>)}</select>{Wrong("district")}</div>

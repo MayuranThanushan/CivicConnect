@@ -60,6 +60,30 @@ Until someone sets up two-step sign-in, anyone with their password could set it 
 truncate app.notes, app.events, app.messages, app.photos, app.reports, app.issues;
 ```
 
+## Email, text and phone alerts (optional)
+
+Everything is built, and nothing is connected. Each citizen chooses what they want under **My details**. The database lines alerts up in `app.outbox`, and an administrator sees them under **Settings**. Nothing leaves until these steps are done. None of this has been tried with a real service yet.
+
+| Channel | Service | Cost |
+|---|---|---|
+| Email | Resend. Needs a web domain of your own | Free up to 100 a day when this was written |
+| Text | A Sri Lankan gateway such as Notify.lk, with an approved sender name | Paid for each text. Three a day per person at most |
+| Phone alert | None. The browser makers deliver them | Free |
+
+1. For phone alerts run `npm run push-keys`, put the `VITE_PUSH_KEY` line it prints into `.env.production.local`, then build and upload the site again.
+2. Install the Supabase command line tool. In **Edge Functions > Secrets** set `SITE_URL` (with https://) and `ALERTS_SECRET` (a long random text), and only what you use: `EMAIL_KEY`, `EMAIL_FROM`, `SMS_URL`, `SMS_USER`, `SMS_KEY`, `SMS_SENDER`, `PUSH_KEY` (all of `private/push-key.json`).
+3. Run `supabase functions deploy send-alerts --no-verify-jwt`. The function checks `ALERTS_SECRET` itself.
+4. Turn on the `pg_net` extension, then run this with your own address and secret, so it runs every five minutes:
+
+   ```sql
+   select cron.schedule('civicconnect-alerts', '*/5 * * * *',
+     $$select net.http_post('https://YOUR-PROJECT.supabase.co/functions/v1/send-alerts', '{}'::jsonb, '{}'::jsonb, '{"x-alerts-secret": "YOUR-SECRET"}'::jsonb)$$);
+   ```
+5. Switch on only the channels you connected: `update app.settings set email_on = true, sms_on = false, push_on = true;` Anything older than a day is dropped, so nobody gets old news.
+6. Try each one with your own account first. Compare the text gateway's own guide with `supabase/functions/send-alerts/core.ts`: field names, Sinhala and Tamil letters, and whether an error comes back as a failed request.
+
+Before switching texts on, add a check that a phone number belongs to the person who typed it. Today it is only checked for its form.
+
 ## 5. Backups
 
 The free plan has none, so make one every working day and before every change.
@@ -79,7 +103,7 @@ The free plan has none, so make one every working day and before every change.
 
 1. Do section 1 in a new project and point `DATABASE_URL` at it.
 2. Run `npm run restore -- backups/FILE`. It refuses a database that already holds reports.
-3. Sign-in accounts are not in the backup. Each staff member registers again, then link the new ID: `update app.staff set user_id = 'NEW-USER-ID' where name = 'Full name';` Their history follows. Citizens also register again. Their old complaints are not linked to the new account, but private links and reference numbers still work.
+3. Sign-in accounts and alert choices are not in the backup. Each staff member registers again, then link the new ID: `update app.staff set user_id = 'NEW-USER-ID' where name = 'Full name';` Their history follows. Citizens also register again. Their old complaints are not linked to the new account, but private links and reference numbers still work.
 4. Erase anything that expired since the backup: `select app.tidy();`
 5. Point the website at the new project and build it again.
 
@@ -108,4 +132,4 @@ The count and dates stay; the photo, words, messages, private link and exact pla
 - Native speakers checking the Sinhala and Tamil
 - Each council's agreement to receive complaints this way, with its own deadlines and public holidays
 
-Known limits: staff and citizens see updates only inside the app, because nothing is emailed or texted. A phone shows alerts only while the site is open in it. The map and the place search use OpenStreetMap's shared services, which suit light use only. The free project sleeps after a week without use.
+Known limits: staff and citizens see updates only inside the app, until email, text or phone alerts are connected. The map and the place search use OpenStreetMap's shared services, which suit light use only. The free project sleeps after a week without use.

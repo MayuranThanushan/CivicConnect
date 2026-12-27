@@ -128,6 +128,8 @@ export function arriveFromEmail(hash: string): string | null {
 export async function signOut() {
   const s = session();
   forget();
+  // The next person on this phone must not get these alerts.
+  void navigator.serviceWorker?.getRegistration().then((r) => r?.pushManager?.getSubscription()).then((p) => p?.unsubscribe()).catch(() => {});
   if (s) await post("/auth/v1/logout", {}, s.access).catch(() => {});
 }
 

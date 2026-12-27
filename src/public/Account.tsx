@@ -85,7 +85,7 @@ export function MyAccount({ w, lang, me, part }: Page & { me: Account | null; pa
   return <div className="me"><aside><p className="hi">{me ? w.hi.replace("{0}", me.name.split(" ")[0]!) : "\u00a0"}</p>
     <nav aria-label={w.account}>{link("", "list", w.myComplaints, list?.filter((r) => !FINISHED.includes(r.status)).length)}<a href="#/ask"><Icon name="talk" />{w.nav_ask}</a>{link("/details", "user", w.myDetails)}{me?.staff && <a href="#/staff"><Icon name="chart" />{w.workspace}</a>}
       <button type="button" onClick={() => { void signOut(); location.hash = "#/"; }}><Icon name="out" />{w.signOut}</button></nav></aside>
-    <div>{part === "details" ? <Details w={w} staff={Boolean(me?.staff)} /> : <Reports w={w} lang={lang} list={list} error={error} reload={reload} />}</div></div>;
+    <div>{part === "details" ? <Details w={w} lang={lang} staff={Boolean(me?.staff)} /> : <Reports w={w} lang={lang} list={list} error={error} reload={reload} />}</div></div>;
 }
 
 function Reports({ w, lang, list, error, reload }: Page & { list?: MyReport[]; error?: ErrorCode; reload: () => Promise<void> }) {
@@ -118,7 +118,22 @@ function Reports({ w, lang, list, error, reload }: Page & { list?: MyReport[]; e
   </>;
 }
 
-function Details({ w, staff }: Pick<Page, "w"> & { staff: boolean }) {
+type Channels = { email: boolean; sms: boolean; phone: boolean; email_on: boolean; sms_on: boolean };
+/** Email and text alerts. Off until the person asks for them. */
+function Tell({ w, lang, fresh }: Page & { fresh: boolean }) {
+  const { data, reload } = useLoad(() => staffRpc<Channels>("my_channels"), `channels ${fresh}`), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
+  if (!data) return null;
+  async function set(over: Partial<Channels>) {
+    const next = { ...data!, ...over };
+    setBusy(true); setDone(false);
+    try { await staffRpc("save_channels", { p_email: next.email, p_sms: next.sms, p_lang: lang }); await reload(); setDone(true); } catch (e) { toast(w[codeOf(e)]); }
+    setBusy(false);
+  }
+  const row = (k: "email" | "sms", icon: IconName, name: string, on: boolean, help: string, off = false) => <li><label><Icon name={icon} /><span><b>{name}</b>{help && <span className="small mute">{help}</span>}{!on && !off && <span className="small mute">{w.tellLater}</span>}</span><input type="checkbox" role="switch" checked={data[k]} disabled={busy || off} onChange={(e) => void set({ [k]: e.target.checked })} /></label></li>;
+  return <section className="card slim tell"><h2>{w.tell_t}</h2><p className="small mute">{w.tell_p}</p><ul>{row("email", "mail", w.tellMail, data.email_on, "")}{row("sms", "talk", w.tellText, data.sms_on, data.phone ? w.tellTextHelp : w.tellPhone, !data.phone)}</ul><p role="status" className="saved">{done && w.saved}</p></section>;
+}
+
+function Details({ w, lang, staff }: Page & { staff: boolean }) {
   const { data } = useLoad(() => staffRpc<Account>("my_account"), "me");
   const [name, setName] = useState(""), [phone, setPhone] = useState(""), [done, setDone] = useState(false), work = useWork(w, () => ({ name: badName(name, w), phone: Boolean(phone.trim()) && !phoneLK(phone) && w.badPhone }));
   useEffect(() => { if (data) { setName(data.name); setPhone(data.phone ?? ""); } }, [data]);
@@ -128,5 +143,6 @@ function Details({ w, staff }: Pick<Page, "w"> & { staff: boolean }) {
       <Field id="name" wrong={work.wrong} label={w.name} required maxLength={80} autoComplete="name" value={name} onChange={(e) => { setName(e.target.value); setDone(false); }} />
       <Field id="phone" wrong={work.wrong} label={w.phone} type="tel" autoComplete="tel" placeholder="077 123 4567" value={phone} onChange={(e) => { setPhone(e.target.value); setDone(false); }} help={w.phoneHelp} />
       {work.alert}<div className="row after"><button className="bigger" disabled={work.busy}>{w.save}</button><b role="status" className="saved">{done && w.saved}</b></div></form>}
+    {data && <Tell key={data.phone ?? ""} w={w} lang={lang} fresh={done} />}
     {data && !staff && <details className="card slim"><summary>{w.delAccount}</summary><p>{w.delText}</p><button type="button" className="danger" disabled={work.busy} onClick={() => { if (confirm(w.delSure)) void staffRpc("delete_account").then(() => { void signOut(); location.hash = "#/"; }, (e) => toast(w[codeOf(e)])); }}>{w.delAccount}</button></details>}</>;
 }

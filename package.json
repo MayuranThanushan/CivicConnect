@@ -13,6 +13,7 @@
     "backup": "node --env-file=.env.backup --experimental-strip-types --no-warnings tools/backup.ts save",
     "restore": "node --env-file=.env.backup --experimental-strip-types --no-warnings tools/backup.ts restore",
     "poster": "node --experimental-strip-types --no-warnings tools/poster.ts",
+    "push-keys": "node --experimental-strip-types --no-warnings tools/push-keys.ts",
     "setup-sql": "node --experimental-strip-types --no-warnings tools/setup-sql.ts"
   },
   "dependencies": {

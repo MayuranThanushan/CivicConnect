@@ -280,7 +280,9 @@ test("alerts reach the officer and the citizen", async ({ page, browser }) => {
   await page.getByRole("button", { name: /^\d+, Alerts$/ }).click();
   await page.locator(".alerts").getByRole("link", { name: new RegExp(`New reply.*${ref}`) }).click();
   await expect(page.locator(".chat")).toContainText("Thank you for telling us");
-  await expect(page.getByRole("button", { name: "Alerts", exact: true })).toBeVisible();
+  // Other journeys use this account at the same time, so only this alert is looked at.
+  await page.getByRole("button", { name: /Alerts$/ }).click();
+  await expect(page.locator(".alerts").getByRole("link", { name: new RegExp(`New reply.*${ref}`) })).not.toHaveClass(/new/);
 });
 
 test("many complaints at once: choose, set priority, assign, then find them on the board", async ({ page, browser }) => {

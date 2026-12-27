@@ -11,7 +11,7 @@ This is a personal freelance project. It is not an official government service.
 - Track it by reference number, message the council, confirm or reopen the fix, and rate it
 - An account puts the reports that need an answer first, and takes the answer right there
 - Add their name to a problem a neighbour already reported
-- See accepted complaints on a public map, and each council's results: how much is fixed, how fast, and how people rated it
+- See accepted complaints on a public map that joins crowded spots into numbered rings, lists what is in view and finds what is near you. Compare councils' results: how much is fixed, how fast, and how people rated it
 - Read notices from the council, and get alerts in the app when something changes
 
 **Council staff** (English only)

@@ -180,12 +180,52 @@ test("the public map: filter, choose one, join it, and nothing private is shown"
   await page.getByLabel("Problem", { exact: true }).selectOption("street_light");
   await page.getByRole("button", { name: "Show the list" }).click();
   await expect(page.getByText("Market Street")).toHaveCount(0);
+  const seen = await page.locator(".issue").count();
   await page.locator(".issue").first().click();
+  // The chosen report takes the place of the list. Going back returns to the same line of the list.
+  await expect(page.locator(".issue")).toHaveCount(0);
+  await expect(page.locator(".spot")).toContainText("Street light not working");
+  await page.getByRole("button", { name: "Back" }).click();
   await page.getByRole("button", { name: "Show the list" }).click();
+  expect(seen).toBeGreaterThan(0);
+  await page.locator(".issue").first().click();
   await page.getByRole("button", { name: "I have this problem too" }).click();
   await expect(page.getByText("People reporting this").locator("..")).toContainText("2");
   await page.goto("/#/map/mannar");
   await expect(page.getByLabel("District")).toHaveValue("mannar");
+});
+
+test("the map joins crowded dots, lists what is in view, and finds what is near", async ({ page, context }) => {
+  await noTiles(page);
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 6.915, longitude: 79.86 });
+  await page.goto("/#/map");
+  const all = await page.locator(".found [role=status]").textContent();
+  const circle = page.locator(".bunch").first();
+  await expect(circle).toHaveText(/^\d+$/);
+  await circle.click();
+  await expect(page.locator(".found [role=status]")).toHaveText(/^\d+ of \d+ in view$/);
+  await page.getByRole("button", { name: "Near me" }).click();
+  await page.getByRole("button", { name: "Show the list" }).click();
+  await expect(page.locator(".issue").first()).toContainText("m away");
+  // Pressing a dot on a phone shows the report under the map.
+  await page.getByRole("button", { name: "Show the map" }).click();
+  const dot = await page.waitForFunction(() => {
+    for (const p of document.querySelectorAll("path.leaflet-interactive")) { const b = p.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; if (b.width && document.elementFromPoint(x, y) === p) return { x, y }; }
+    return null;
+  });
+  const at = (await dot.jsonValue())!;
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator(".spot").getByRole("link", { name: "See progress" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".spot")).toHaveCount(0);
+  // A filter starts again with everything in view.
+  await page.getByLabel("District").selectOption("jaffna");
+  await expect(page.locator(".found [role=status]")).toHaveText(/^\d+ reports$/);
+  expect(await page.locator(".found [role=status]").textContent()).not.toBe(all);
+  await context.setGeolocation({ latitude: 13.08, longitude: 80.27 });
+  await page.getByRole("button", { name: "Near me" }).click();
+  await expect(page.getByText("Your phone says you are outside Sri Lanka.")).toBeVisible();
 });
 
 test("results follow the chosen district, and dark mode is remembered", async ({ page }) => {
@@ -193,9 +233,15 @@ test("results follow the chosen district, and dark mode is remembered", async ({
   await expect(page.getByRole("rowheader", { name: "Kandy", exact: true })).toBeVisible();
   await page.getByText("Show the numbers").click();
   await expect(page.getByRole("columnheader", { name: "Week from" })).toBeVisible();
+  await expect(page.getByText(/^\d+ of \d+ fixed\.$/)).toBeVisible();
+  await page.getByRole("button", { name: "Fastest" }).click();
+  await expect(page.getByText("Councils with fewer than 5 reports come last.")).toBeVisible();
+  await page.getByRole("button", { name: /^Show all \d+ councils$/ }).click();
+  expect(await page.locator(".league tbody tr").count()).toBeGreaterThan(10);
   await page.getByRole("combobox", { name: "District" }).selectOption("galle");
   await expect(page.getByRole("rowheader", { name: "Kandy", exact: true })).toHaveCount(0);
   await expect(page.getByRole("rowheader", { name: "Galle", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See them on the map" })).toHaveAttribute("href", "#/map/galle");
   await page.getByRole("button", { name: "Dark mode" }).click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

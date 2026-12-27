@@ -121,6 +121,7 @@ test("each role sees its own pages", async ({ page, browser }) => {
   await page.goto("/#/staff");
   await expect(page.getByRole("alert")).toContainText("not on the staff list");
   await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/#\/$/); // Signing out ends on the front page.
   await page.goto("/#/staff");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });

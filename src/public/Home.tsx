@@ -10,6 +10,7 @@ import { Live } from "./Live.tsx";
 import { isLive } from "./rank.ts";
 import { myStreet } from "./saved.ts";
 import type { Page } from "./Site.tsx";
+import { Preview } from "./Preview.tsx";
 import { EMERGENCY, StormWatch } from "./StormWatch.tsx";
 
 const StreetNow = lazy(() => import("./Street.tsx").then((m) => ({ default: m.StreetNow })));
@@ -33,6 +34,7 @@ export function Home({ w, lang }: Page) {
   const names = Object.fromEntries(places?.districts.map((d) => [d.id, placeName(d, lang)]) ?? []);
   const [street] = useState(myStreet), ask = <><h2>{w.street_t}</h2><p>{w.street_p}</p><a className="btn bigger" href="#/street">{w.street_go}<Icon name="right" /></a></>;
   return <>
+    <Preview w={w} />
     <StormWatch w={w} lang={lang} />
     <section className="hero"><div className="wrap">
       <Title><span className="hidden">{w.h_1} {w.h_rest}</span><span aria-hidden="true"><span className="turn">{SEEN.map(([k], i) => <span key={k} className={i === at ? "on" : ""}>{w[k]}</span>)}</span>{w.h_rest}</span></Title>

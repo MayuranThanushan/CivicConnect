@@ -175,7 +175,10 @@ test("only the administrator adds councils and changes deadlines", async () => {
 test("phone numbers are checked and names are required", async () => {
   await db.call("save_account", { p_name: "  Someone ", p_phone: "077 123-4567" }, neighbour);
   expect(await db.call("my_account", {}, neighbour)).toMatchObject({ name: "Someone", phone: "0771234567" });
-  await expect(db.call("save_account", { p_name: "Someone", p_phone: "12" }, neighbour)).rejects.toThrow("bad_input");
+  await db.call("save_account", { p_name: "කවිඳු", p_phone: "+94 11 269 1111" }, neighbour);
+  expect(await db.call("my_account", {}, neighbour)).toMatchObject({ name: "කවිඳු", phone: "0112691111" });
+  for (const p_phone of ["12", "+91 98765 43210", "0071234567"]) await expect(db.call("save_account", { p_name: "Someone", p_phone }, neighbour), p_phone).rejects.toThrow("bad_input");
+  for (const p_name of ["x", "Someone 5", "www.spam.lk"]) await expect(db.call("save_account", { p_name, p_phone: null }, neighbour), p_name).rejects.toThrow("bad_input");
   await expect(db.call("save_account", { p_name: " ", p_phone: null }, neighbour)).rejects.toThrow("bad_input");
   await expect(db.call("save_account", { p_name: "x", p_phone: null })).rejects.toThrow();
   void roads;

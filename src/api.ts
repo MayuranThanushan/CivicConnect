@@ -50,7 +50,7 @@ export type StaffRow = { id: string; name: string; email: string | null; role: R
 const BASE: string = import.meta.env.VITE_SUPABASE_URL ?? "";
 const KEY: string = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const KNOWN = ["bad_input", "bad_photo", "outside_area", "too_many", "not_found", "not_allowed", "changed", "two_step", "taken", "no_account"] as const;
-export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "weak" | "unknown";
+export type ErrorCode = (typeof KNOWN)[number] | "offline" | "signed_out" | "bad_login" | "bad_code" | "weak" | "bigPhoto" | "smallPhoto" | "unknown";
 export class ApiError extends Error { constructor(public code: ErrorCode) { super(code); } }
 export const codeOf = (e: unknown): ErrorCode => (e instanceof ApiError ? e.code : "unknown");
 

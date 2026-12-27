@@ -109,7 +109,7 @@ export const localBackendPlugin = (dataDir?: string): Plugin => ({
   },
   // The browser tests use the finished build, with the same security headers as the live site.
   configurePreviewServer(server) {
-    const headers = readFileSync("public/_headers", "utf8").split("\n").flatMap((l) => l.match(/^\s+([\w-]+): (.+)$/)?.slice(1, 3) ?? []);
+    const headers = readFileSync("public/_headers", "utf8").split(/\r?\n/).flatMap((l) => l.match(/^\s+([\w-]+): (.+)$/)?.slice(1, 3) ?? []);
     const handle = localBackend(createLocalDb({ sample: true }));
     server.middlewares.use((req, res, next) => {
       for (let i = 0; i < headers.length; i += 2) res.setHeader(headers[i]!, headers[i + 1]!);

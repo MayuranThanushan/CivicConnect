@@ -12,7 +12,7 @@ const wide = async (browser: Browser, who: string) => {
 
 test("a complaint goes from citizen to officer to field worker and back, with one reopening", async ({ page, browser }) => {
   await signIn(page, "neighbour");
-  await expect(page.getByRole("heading", { name: "My complaints" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My reports" })).toBeVisible();
   await fillReport(page, "Journey Lane", { x: 40, y: 200 });
   const ref = await sendIt(page);
   const [officer, field, roads] = await Promise.all([wide(browser, "officer"), wide(browser, "field.waste"), wide(browser, "field.roads")]);
@@ -117,7 +117,7 @@ test("each role sees its own pages", async ({ page, browser }) => {
   expect(await links("manager")).toEqual(["Dashboard", "Complaints", "Take a call", "Staff", "Notices"]);
   expect(await links("admin")).toEqual(["Dashboard", "Complaints", "Take a call", "Staff", "Notices", "Settings"]);
   await signIn(page, "citizen");
-  await expect(page.getByRole("heading", { name: "My complaints" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My reports" })).toBeVisible();
   await page.goto("/#/staff");
   await expect(page.getByRole("alert")).toContainText("not on the staff list");
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -222,7 +222,7 @@ test("an officer takes a call and passes on the private link", async ({ browser 
   await officer.getByLabel("Street or landmark").fill("Phone caller lane");
   await next(officer);
   await next(officer);
-  await officer.getByRole("button", { name: "Send complaint" }).click();
+  await officer.getByRole("button", { name: "Send report" }).click();
   const link = await officer.getByLabel("Private link").inputValue();
   const caller = await (await browser.newContext({ locale: "en-GB" })).newPage();
   await caller.goto(link);
@@ -262,7 +262,7 @@ test("staff pages fit a small phone", async ({ page }) => {
 
 test("alerts reach the officer and the citizen", async ({ page, browser }) => {
   await signIn(page, "citizen");
-  await expect(page.getByRole("heading", { name: "My complaints" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My reports" })).toBeVisible();
   await fillReport(page, "Alert lane", { x: 220, y: 60 }, "Dirty or broken public toilet");
   const ref = await sendIt(page), officer = await wide(browser, "officer");
   await officer.getByRole("button", { name: /^Alerts/ }).click();

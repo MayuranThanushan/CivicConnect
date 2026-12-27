@@ -7,7 +7,7 @@ import { newToken, remember } from "./saved.ts";
 import type { Page } from "./Site.tsx";
 
 const LiveMap = lazy(() => import("./LiveMap.tsx"));
-const OPEN = "#f07010", FIXED = "#128a60";
+const OPEN = "#ff6a13", FIXED = "#128a60";
 export const isLive = (s: Spot["status"]) => ["submitted", "assigned", "in_progress", "reopened"].includes(s);
 
 export function Explore({ w, lang, start }: Page & { start: string }) {
@@ -31,7 +31,7 @@ export function Explore({ w, lang, start }: Page & { start: string }) {
     <div className="row"><b className="nums" role="status">{data && w.found.replace("{0}", String(data.length))}</b><button className="alt only-small push" onClick={() => setShow(show === "map" ? "list" : "map")}>{show === "map" ? w.asList : w.asMap}</button></div>
     {error && <p className="err" role="alert">{w[error]} <button className="link" onClick={reload}>{w.retry}</button></p>}
     {!data && !error && <Skeleton label={w.wait} />}{data?.length === 0 && <Blank icon="map">{w.noneHere}</Blank>}
-    <ul>{list?.map((s) => <li key={s.id}><button className="issue" aria-pressed={s.id === picked} onClick={() => { setPicked(s.id === picked ? null : s.id); setShow("map"); }}><Tile c={s.category} /><span><b>{w[s.category]}</b><span className="small mute">{nameOf(places, s.council, w, lang)} · {ago(s.created_at)}</span><span className="row"><span className={`tag ${isLive(s.status) ? "fix_submitted" : "closed"}`}>{isLive(s.status) ? w.f_open : w.f_fixed}</span>{s.people > 1 && <span className="small mute">{w.people}: {s.people}</span>}</span></span></button>
+    <ul>{list?.map((s) => <li key={s.id}><button className="issue" aria-pressed={s.id === picked} onClick={() => { setPicked(s.id === picked ? null : s.id); setShow("map"); }}><Tile c={s.category} /><span><b>{w[s.category]}</b><span className="small mute">{nameOf(places, s.council, w, lang)} · {ago(s.created_at)}</span><span className="row"><span className={`tag ${isLive(s.status) ? "in_progress" : "closed"}`}>{isLive(s.status) ? w.f_open : w.f_fixed}</span>{s.people > 1 && <span className="small mute">{w.people}: {s.people}</span>}</span></span></button>
       {s.id === picked && <Actions s={s} />}</li>)}</ul></div>
     <div className="canvas"><Suspense fallback={<span className="blank">{w.wait}</span>}><LiveMap marks={marks} selected={picked} onPick={setPicked} label={w.map_t} fit={key} /></Suspense>
       <div className="key small"><span style={{ "--c": OPEN } as React.CSSProperties}>{w.f_open}</span><span style={{ "--c": FIXED } as React.CSSProperties}>{w.f_fixed}</span></div>

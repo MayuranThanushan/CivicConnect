@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillReport, fits, next, noTiles, PHOTO, sendIt, signIn } from "./helpers.ts";
+import { fillReport, fits, next, noTiles, photo, PHOTO, sendIt, signIn } from "./helpers.ts";
 
 const at = async (page: Page, latitude: number, longitude: number) => {
   await page.context().grantPermissions(["geolocation"]);
@@ -9,7 +9,7 @@ const at = async (page: Page, latitude: number, longitude: number) => {
 test("from the front page: choose a problem, file it as a guest, then track the number", async ({ page }) => {
   await noTiles(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Report it");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Give that pothole a number.");
   await page.getByRole("link", { name: "Pothole or damaged road", exact: true }).click();
   await expect(page.getByText("Step 2 of 4")).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
@@ -19,17 +19,20 @@ test("from the front page: choose a problem, file it as a guest, then track the 
   await expect(page.getByText("Goes to:")).toContainText("Colombo, Roads and drains");
   await page.getByRole("button", { name: "Change: Details" }).click();
   const ref = await sendIt(page);
-  await expect(page.getByText(`Complaint sent. Your number is ${ref}.`)).toBeVisible();
+  await expect(page.getByText(`Sent. Your number is ${ref}.`)).toBeVisible();
   await expect(page.getByText("Near the bakery <b>x</b>")).toBeVisible();
   await expect(page.getByAltText("Before")).toBeVisible();
   await page.goto("/#/");
-  await page.getByLabel("Reference number").fill(ref.toLowerCase());
+  await page.getByLabel("Reference number").fill("hello");
+  await page.getByRole("button", { name: "Track" }).click();
+  await expect(page.getByText("Numbers look like CMB-1024.")).toBeVisible();
+  await page.getByLabel("Reference number").fill(ref.toLowerCase().replace("-", " "));
   await page.getByRole("button", { name: "Track" }).click();
   await expect(page.getByRole("heading", { name: "Pothole or damaged road" })).toBeVisible();
-  await expect(page.getByText("This is progress only.")).toBeVisible();
+  await expect(page.getByText("This page shows progress only.")).toBeVisible();
   await expect(page.getByText("Near the bakery")).toHaveCount(0);
   await page.goto("/#/track/CMB-1");
-  await expect(page.getByRole("alert")).toContainText("No complaint has this number");
+  await expect(page.getByRole("alert")).toContainText("No report has this number");
 });
 
 test("someone files as a guest, makes an account, and brings the complaint along", async ({ page, browser }) => {
@@ -38,14 +41,15 @@ test("someone files as a guest, makes an account, and brings the complaint along
   await page.goto("/#/register");
   await page.getByLabel("Name").fill("Nimal Perera");
   await page.getByLabel("Email").fill("nimal@example.test");
-  await page.getByLabel("Password").fill("a long password");
+  await page.getByLabel("Password", { exact: true }).fill("a long password");
   await page.getByRole("button", { name: "Create an account" }).click();
   await page.getByRole("button", { name: "Add them to my account" }).click();
   await expect(page.getByRole("link", { name: new RegExp(ref) })).toBeVisible();
   await page.getByLabel("Phone number").fill("12");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("alert")).toContainText("missing");
-  await page.getByLabel("Phone number").fill("077 123 4567");
+  await expect(page.getByText("Enter a Sri Lankan number, like 077 123 4567.")).toBeVisible();
+  await expect(page.getByLabel("Phone number")).toBeFocused();
+  await page.getByLabel("Phone number").fill("+94 77 123 4567");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   // The same account on another phone.
@@ -75,12 +79,12 @@ test("the pin finds the council, and a wrong pair is caught before sending", asy
   await page.locator("#district").selectOption("galle");
   await page.locator("#council").selectOption("gal");
   await next(page);
-  await expect(page.getByRole("alert")).toContainText("too far from the chosen council");
+  await expect(page.getByText("too far from this council")).toBeVisible();
   await page.locator("#district").selectOption("jaffna");
   await page.locator("#council").selectOption({ label: "Rest of Jaffna District" });
   await next(page);
   await next(page);
-  await page.getByRole("button", { name: "Send complaint" }).click();
+  await page.getByRole("button", { name: "Send report" }).click();
   await expect(page.getByText(/^JAFD-\d+$/)).toBeVisible();
 });
 
@@ -90,10 +94,10 @@ test("a lost connection keeps the form, and sending again makes one complaint", 
   // The first try reaches the server, but the answer is lost.
   await page.route("**/rpc/create_report", async (r) => { if (tries++ === 0) { await r.fetch(); await r.abort(); } else await r.continue(); });
   await next(page);
-  await page.getByRole("button", { name: "Send complaint" }).click();
+  await page.getByRole("button", { name: "Send report" }).click();
   await expect(page.getByRole("alert")).toContainText("No connection");
-  await expect(page.getByText("Retry corner")).toBeVisible();
-  await page.getByRole("button", { name: "Send complaint" }).click();
+  await expect(page.locator(".check")).toContainText("Retry corner");
+  await page.getByRole("button", { name: "Send report" }).click();
   await expect(page.getByText(/^CMB-\d+$/)).toBeVisible();
   expect(tries).toBe(2);
 });
@@ -102,28 +106,40 @@ test("missing details, a refused location and a file that is not a photo", async
   await noTiles(page);
   await page.goto("/#/report");
   await next(page);
-  await expect(page.getByRole("alert")).toContainText("Please choose the problem");
+  await expect(page.getByText("Choose what is wrong.")).toBeVisible();
   await page.goto("/#/report/other");
   await next(page);
-  await expect(page.getByRole("alert")).toContainText("place the pin");
+  for (const text of ["Put the pin on the map.", "Choose the council.", "Name the street or a landmark, in words."]) await expect(page.getByText(text)).toBeVisible();
   await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (_ok, bad) => bad!({ code: 1 } as GeolocationPositionError); });
   await page.getByRole("button", { name: "Use my location" }).click();
   await expect(page.getByText("We could not get your location. Tap the map instead.")).toBeVisible();
+  // Abroad, the map stays where it is.
+  await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (ok) => ok({ coords: { latitude: 51.5, longitude: -0.1, accuracy: 10 } } as GeolocationPosition); });
+  await page.getByRole("button", { name: "Use my location" }).click();
+  await expect(page.getByText("Your phone says you are outside Sri Lanka.")).toBeVisible();
+  await expect(page.locator(".pin")).toHaveCount(0);
+  await page.getByLabel("Street or landmark").fill("www.spam.example");
+  await expect(page.getByText("Leave out web links.")).toBeVisible();
   await fillReport(page, "Needs words", { x: 160, y: 40 }, "Something else");
   await page.locator("#photo").setInputFiles({ name: "x.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo") });
   await expect(page.getByRole("alert")).toContainText("photo");
   await next(page);
-  await expect(page.getByRole("alert")).toContainText("Please describe the problem");
-  await page.getByLabel("Describe the problem").fill("A sign has fallen down");
+  await expect(page.getByText("Tell the team what is wrong, in at least 10 letters.")).toBeVisible();
+  await page.getByLabel("What should the team know?").fill("A sign has fallen down");
   await sendIt(page);
 });
 
 test("an unfinished complaint is kept, and three photos arrive", async ({ page }) => {
   await fillReport(page, "Kept corner", { x: 200, y: 160 }, "Damaged park or playground");
   await page.reload();
-  await expect(page.getByText("We kept the complaint you had not finished.")).toBeVisible();
-  for (let i = 1; i <= 3; i++) { await page.locator("#photo").setInputFiles(PHOTO); await expect(page.locator(".thumbs img")).toHaveCount(i); }
+  await expect(page.getByText("We kept the report you had not finished.")).toBeVisible();
+  for (let i = 1; i <= 3; i++) { await page.locator("#photo").setInputFiles(photo(i * 60)); await expect(page.locator(".thumbs img")).toHaveCount(i); }
   await expect(page.locator("#photo")).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove this photo" }).last().click();
+  await page.locator("#photo").setInputFiles(photo(60));
+  await expect(page.getByRole("alert")).toContainText("already added that photo");
+  await page.locator("#photo").setInputFiles(photo(200));
+  await expect(page.locator(".thumbs img")).toHaveCount(3);
   await page.getByRole("button", { name: "Remove this photo" }).last().click();
   await sendIt(page);
   await expect(page.getByText("Kept corner")).toBeVisible();
@@ -136,7 +152,7 @@ test("an unfinished complaint is kept, and three photos arrive", async ({ page }
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await page.goto("/#/report");
-  await expect(page.getByText("We kept the complaint")).toHaveCount(0);
+  await expect(page.getByText("We kept the report")).toHaveCount(0);
 });
 
 test("the public map: filter, choose one, join it, and nothing private is shown", async ({ page }) => {
@@ -144,7 +160,7 @@ test("the public map: filter, choose one, join it, and nothing private is shown"
   await page.goto("/#/map");
   await page.getByRole("button", { name: "Being handled" }).click();
   await page.getByLabel("District").selectOption("colombo");
-  await page.getByLabel("Problem").selectOption("street_light");
+  await page.getByLabel("Problem", { exact: true }).selectOption("street_light");
   await page.getByRole("button", { name: "Show the list" }).click();
   await expect(page.getByText("Market Street")).toHaveCount(0);
   await page.locator(".issue").first().click();
@@ -182,7 +198,7 @@ test("a neighbour joins the first complaint and never sees its words", async ({ 
   await other.goto("/#/report/garbage_missed");
   await other.getByRole("button", { name: "Use my location" }).click();
   await other.getByRole("button", { name: "Yes, add me" }).click();
-  await expect(other.getByText(ref)).toBeVisible();
+  await expect(other.getByText(ref, { exact: true })).toBeVisible();
   await expect(other.getByText("Private words here")).toHaveCount(0);
   await expect(other.getByText("People reporting this").locator("..")).toContainText("2");
 });
@@ -215,16 +231,35 @@ test("wrong links and unknown pages give plain answers", async ({ page }) => {
   await page.goto(`/#/t/${"A".repeat(43)}`);
   await expect(page.getByRole("alert")).toContainText("could not find");
   await page.goto("/#/nowhere");
-  await expect(page.locator("main").getByRole("link", { name: "File a complaint" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "Report a problem" })).toBeVisible();
+});
+
+test("a pin in the sea is refused, and a pin in another district is pointed out", async ({ page }) => {
+  await noTiles(page);
+  await page.goto("/#/report/animals");
+  await page.locator(".leaflet-container").click({ position: { x: 20, y: 300 } });
+  await expect(page.locator(".pin")).toBeVisible();
+  await next(page);
+  await expect(page.getByText("That spot is not on land in Sri Lanka.")).toBeVisible();
+  await at(page, 7.2906, 80.6337);
+  await page.getByRole("button", { name: "Use my location" }).click();
+  await expect(page.locator("#council")).toHaveValue("kan");
+  await expect(page.getByText("That spot is not on land")).toHaveCount(0);
 });
 
 test("sign-in and password problems are explained", async ({ page }) => {
   await signIn(page, "citizen", "nope");
   await expect(page.getByRole("alert")).toContainText("not correct");
   await page.goto("/#/register");
-  await page.getByLabel("Name").fill("X");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  for (const text of ["Enter your name in letters.", "Enter an email like name@example.lk.", "Use at least 10 characters."]) await expect(page.getByText(text)).toBeVisible();
+  await page.getByLabel("Name").fill("Kamala");
   await page.getByLabel("Email").fill("citizen@example.test");
-  await page.getByLabel("Password").fill("a long password");
+  await page.getByLabel("Password", { exact: true }).fill("citizen-citizen");
+  await expect(page.getByText("Use at least 10 characters.")).toBeVisible();
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
+  await page.getByLabel("Password", { exact: true }).fill("a long password");
   await page.getByRole("button", { name: "Create an account" }).click();
   await expect(page.getByRole("alert")).toContainText("already exists");
   await page.goto("/#/reset");
@@ -237,12 +272,12 @@ test("the link in a reset email opens the new password page and leaves no key in
   await request.post("/auth/v1/signup", { data: { email: "forgetful@example.test", password: "the old password", data: { name: "Forgetful" } } });
   const t = await (await request.post("/auth/v1/token?grant_type=password", { data: { email: "forgetful@example.test", password: "the old password" } })).json();
   await page.goto(`/#access_token=${t.access_token}&refresh_token=${t.refresh_token}&expires_in=3600&type=recovery`);
-  await page.getByLabel("Password").fill("the new password");
+  await page.getByLabel("Password", { exact: true }).fill("the new password");
   expect(page.url()).not.toContain("access_token");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("heading", { name: "My complaints" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My reports" })).toBeVisible();
   await signIn(page, "forgetful", "the new password");
-  await expect(page.getByRole("heading", { name: "My complaints" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My reports" })).toBeVisible();
 });
 
 for (const [name, lang] of [["English", "en"], ["සිංහල", "si"], ["தமிழ்", "ta"]] as const)

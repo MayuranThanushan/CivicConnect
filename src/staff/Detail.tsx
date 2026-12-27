@@ -17,7 +17,7 @@ export function Detail({ id, me, places, leave }: { id: string; me: Profile; pla
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<ErrorCode | null>(null);
   const [pick, setPick] = useState(EMPTY), [photo, setPhoto] = useState<string | null>(null), [text, setText] = useState(""), [internal, setInternal] = useState(me.role === "field");
   const set = (k: keyof typeof EMPTY) => (v: string) => setPick((p) => ({ ...p, [k]: v }));
-  const mark = useMemo(() => (j ? [{ id: j.id, lat: j.lat, lng: j.lng, colour: "#ff6a13", size: 10, title: j.place }] : []), [j?.id, j?.lat, j?.lng, j?.place]);
+  const mark = useMemo(() => (j ? [{ id: j.id, lat: j.lat, lng: j.lng, colour: "#f86308", size: 10, title: j.place }] : []), [j?.id, j?.lat, j?.lng, j?.place]);
   useEffect(() => { if (error === "signed_out" || problem === "signed_out") leave(); }, [error, problem, leave]);
   const back = <a className="back" href="#/staff/list"><Icon name="left" />{me.role === "field" ? "My jobs" : "All complaints"}</a>;
   if (!j) return <>{back}{error ? <p className="err" role="alert">{["not_found", "unknown"].includes(error) ? "This complaint was not found, or it belongs to another department or council." : w[error]}</p> : <Skeleton label={w.wait} rows={4} />}</>;

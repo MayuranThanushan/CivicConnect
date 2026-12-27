@@ -5,8 +5,8 @@ import { districtAt, enoughWords, goodPlace, goodWords } from "../check.ts";
 import { photoUrl, shrinkPhoto } from "../photo.ts";
 import { councilName, covers, guess, placeName, usePlaces, type Point } from "../places.ts";
 import { Board } from "../sign.tsx";
-import { Title, toast } from "../ui.tsx";
-import { draft, newToken, remember, saveDraft } from "./saved.ts";
+import { Safe, Title, toast } from "../ui.tsx";
+import { draft, newToken, remember, saveDraft, savePhotos } from "./saved.ts";
 import type { Page } from "./Site.tsx";
 
 const MapPicker = lazy(() => import("./MapPicker.tsx"));
@@ -14,23 +14,26 @@ const MapPicker = lazy(() => import("./MapPicker.tsx"));
 /** Used by citizens, and by staff taking a complaint by phone or in person. "only" is the one council that staff member works for. */
 export function Form({ w, lang, start, category: first, staff, only }: Page & { start?: Point; category?: Category; staff?: boolean; only?: string | null }) {
   const { places, failed, retry } = usePlaces();
-  // One token for the whole form: sending twice still makes one complaint.
-  const [token] = useState(newToken);
   // Drafts are only for citizens: staff computers are shared.
-  const [kept, setKept] = useState(() => (staff || first || start ? null : draft())), heading = useRef<HTMLHeadingElement>(null), extras = useRef(1);
+  const [kept, setKept] = useState(() => { const d = staff || start ? null : draft(); return d && (!first || d.category === first) ? d : null; }), heading = useRef<HTMLHeadingElement>(null), extras = useRef(1);
+  // One token for the whole form: sending twice still makes one complaint, even after the page was closed.
+  const [token, setToken] = useState(() => kept?.token ?? newToken());
   const [step, setStep] = useState(kept?.step ?? (first ? 2 : 1)), [search, setSearch] = useState("");
   const [category, setCategory] = useState<Category | null>(first ?? kept?.category ?? null);
   const [district, setDistrict] = useState(kept?.district ?? ""), [councilId, setCouncil] = useState(kept?.council ?? "");
   const [point, setPoint] = useState<(Point & { exact?: boolean }) | null>(kept?.point ?? null);
   const [place, setPlace] = useState(kept?.place ?? ""), [description, setDescription] = useState(kept?.description ?? "");
-  const [photos, setPhotos] = useState<string[]>([]), [near, setNear] = useState<Nearby[]>([]);
+  const [photos, setPhotos] = useState<string[]>(kept?.photos ?? []), [near, setNear] = useState<Nearby[]>([]);
   const [busy, setBusy] = useState<"" | "photo" | "sending" | "locating">("");
-  const [error, setError] = useState(""), [tried, setTried] = useState(0), [guessed, setGuessed] = useState(false), [noLocation, setNoLocation] = useState(""), [rough, setRough] = useState(0), [handOver, setHandOver] = useState("");
+  const [error, setError] = useState(""), [tried, setTried] = useState(0), [guessed, setGuessed] = useState(false), [noLocation, setNoLocation] = useState(""), [rough, setRough] = useState(0), [handOver, setHandOver] = useState(""), [waiting, setWaiting] = useState(false);
   const alert = useRef<HTMLParagraphElement>(null), [turn, setTurn] = useState(0);
   const council = places?.councils.find((c) => c.id === councilId), info = places?.categories.find((c) => c.code === category);
   const far = Boolean(council && point && !covers(council, point));
   useEffect(() => { if (error) alert.current?.scrollIntoView({ block: "center" }); }, [error]);
-  useEffect(() => { if (!staff && (category || place || description) && !first) saveDraft({ step, category, district, council: councilId, point: point && { lat: point.lat, lng: point.lng }, place, description }); }, [step, category, district, councilId, point, place, description]);
+  // Arriving from a link fills some of this in. That alone does not replace an unfinished report.
+  const begun = !staff && Boolean(place || description || photos.length || (category && !first && !start));
+  useEffect(() => { if (begun) saveDraft({ token, step, category, district, council: councilId, point: point && { lat: point.lat, lng: point.lng }, place, description }); }, [begun, token, step, category, district, councilId, point, place, description]);
+  useEffect(() => { if (begun) savePhotos(photos); }, [begun, photos]);
   const moved = useRef(false);
   useEffect(() => { if (moved.current) { scrollTo(0, 0); heading.current?.focus({ preventScroll: true }); } moved.current = true; }, [step]);
   useEffect(() => {
@@ -95,7 +98,7 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
   useEffect(() => { if (tried === step) { const at = document.querySelector<HTMLElement>("[aria-invalid=true]"); at?.focus(); at?.scrollIntoView({ block: "center" }); } }, [turn]);
   const stop = (n: number) => { setStep(n); setTried(n); setTurn((x) => x + 1); };
   function next() { setError(""); if (Object.keys(wrongs(step)).length) stop(step); else setStep(step + 1); }
-  const go = (n: number) => { setError(""); setStep(n); };
+  const go = (n: number) => { setError(""); setWaiting(false); setStep(n); };
   async function send() {
     for (const n of [1, 2, 3]) if (Object.keys(wrongs(n)).length) return stop(n);
     setError(""); setBusy("sending");
@@ -105,8 +108,16 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
       // The complaint is safe now. If a further photo fails, it can be added on the next page.
       try { for (; extras.current < photos.length; extras.current++) await rpc("add_evidence", { p_token: token, p_photo: photos[extras.current] }); } catch { toast(w.photoLater); }
       finish(ref, category!);
-    } catch (e) { setBusy(""); setError(w[codeOf(e)]); }
+    } catch (e) { setBusy(""); const lost = codeOf(e) === "offline"; setWaiting(lost); setError(lost ? w.willSend : w[codeOf(e)]); }
   }
+  // No connection: the report waits here and goes by itself. Not every phone says when the signal is back, so it also tries now and then.
+  const again = useRef(send); again.current = send;
+  useEffect(() => {
+    if (!waiting || busy) return;
+    const go = () => { void again.current(); }, timer = setTimeout(go, 30_000);
+    addEventListener("online", go);
+    return () => { clearTimeout(timer); removeEventListener("online", go); };
+  }, [waiting, busy]);
 
   if (handOver) {
     const link = `${location.origin}${location.pathname}#/t/${token}`;
@@ -123,7 +134,7 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
     <div className="filing"><div data-early={step < 4 || undefined}><Title>{staff ? "New complaint by phone or in person" : w.nav_report}</Title>
     <ol className="progress" aria-hidden="true">{heads.map((h, i) => <li key={h} className={i < step ? "on" : ""} />)}</ol>
     {failed && <p className="err" role="alert">{w.offline} <button className="link" onClick={retry}>{w.retry}</button></p>}
-    {kept && <div className="note blue row"><span>{w.draft}</span><button className="alt push" onClick={() => { saveDraft(null); setKept(null); setCategory(null); setDistrict(""); setCouncil(""); setPoint(null); setPlace(""); setDescription(""); go(1); }}>{w.startOver}</button></div>}
+    {kept && <div className="note blue row"><span>{w.draft}</span><button className="alt push" onClick={() => { saveDraft(null); setKept(null); setToken(newToken()); setPhotos([]); setCategory(first ?? null); setDistrict(""); setCouncil(""); setPoint(null); setPlace(""); setDescription(""); go(first ? 2 : 1); }}>{w.startOver}</button></div>}
     <section className="card"><p className="small mute">{w.stepOf.replace("{0}", String(step))}</p><h2 ref={heading} tabIndex={-1}>{heads[step - 1]}</h2>
 
     {step === 1 && <><div className="search"><Icon name="search" /><input id="find" type="search" {...mark("find")} aria-label={w.find} placeholder={w.find} value={search} onChange={(e) => setSearch(e.target.value)} /></div>{Wrong("find")}
@@ -133,7 +144,7 @@ export function Form({ w, lang, start, category: first, staff, only }: Page & { 
     {step === 2 && <><button className="alt" disabled={busy === "locating" || !places} onClick={locate}><Icon name="locate" />{busy === "locating" ? w.wait : w.locate}</button>
       <p className="small warn after" role="status">{noLocation || (rough ? w.rough.replace("{0}", String(rough)) : "")}</p>
       <p className="lab">{w.tap}</p>
-      <div className="mapbox" id="spot" tabIndex={-1} {...mark("spot")}><Suspense fallback={w.wait}><MapPicker council={council} value={point} onPick={pick} label={w.tap} /></Suspense></div>{Wrong("spot")}
+      <div className="mapbox" id="spot" tabIndex={-1} {...mark("spot")}><Safe w={w}><Suspense fallback={w.wait}><MapPicker council={council} value={point} onPick={pick} label={w.tap} /></Suspense></Safe></div>{Wrong("spot")}
       {!only && <div className="two-fields"><div><label htmlFor="district">{w.district}</label><select id="district" {...mark("district")} value={district} onChange={(e) => { setDistrict(e.target.value); setCouncil(""); setGuessed(false); }}><option value="">{w.choose}</option>{places?.districts.map((d) => <option key={d.id} value={d.id}>{placeName(d, lang)}</option>)}</select>{Wrong("district")}</div>
         <div><label htmlFor="council">{w.council}</label><select id="council" {...mark("council")} value={councilId} disabled={!district} onChange={(e) => { setCouncil(e.target.value); setGuessed(false); }}><option value="">{w.choose}</option>{options.map((c) => <option key={c.id} value={c.id}>{councilName(c, w, lang)}</option>)}</select>{Wrong("council")}</div></div>}
       <p className="small warn" role="status">{wrong.council ? "" : far ? w.outside_area : guessed ? w.guessed : elsewhere ? w.otherDistrict.replace("{0}", placeName(elsewhere, lang)) : ""}</p>

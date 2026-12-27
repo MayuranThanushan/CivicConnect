@@ -1,7 +1,9 @@
 import { lazy, StrictMode, Suspense, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { arriveFromEmail } from "./api.ts";
-import { applyTheme, Toasts } from "./ui.tsx";
+import { firstLanguage, words } from "./i18n.ts";
+import { draft } from "./public/saved.ts";
+import { applyTheme, Safe, Toasts } from "./ui.tsx";
 import { Site } from "./public/Site.tsx";
 import "./style.css";
 
@@ -16,4 +18,14 @@ applyTheme();
 const open = arriveFromEmail(location.hash);
 // Replaces the address, so the sign-in in the link does not stay in the browser's history.
 if (open) history.replaceState(null, "", location.pathname + open);
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><Safe w={words[firstLanguage()]}><App /></Safe></StrictMode>);
+// Clears an unfinished report that is over a day old.
+draft();
+// Keeps the page on this phone, so it opens without a connection. Only on the finished site, never while developing.
+if (import.meta.env.PROD && "serviceWorker" in navigator) addEventListener("load", () => {
+  navigator.serviceWorker.register("/sw.js").then(async () => {
+    const { active } = await navigator.serviceWorker.ready;
+    await document.fonts.ready;
+    active?.postMessage(performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.startsWith(location.origin)));
+  }).catch(() => { /* an extra: the site works without it */ });
+});

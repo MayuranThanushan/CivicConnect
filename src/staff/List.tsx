@@ -44,7 +44,7 @@ export function List({ me, places, leave }: { me: Profile; places: Places | null
   useEffect(() => { if (data) { setCounts(data.counts); setTicked((t) => t.filter((id) => data.rows.some((r) => r.id === id))); } }, [data]);
   useEffect(() => { if (error === "signed_out") leave(); }, [error, leave]);
   const rows = useMemo(() => (here && f.sort === "near" ? [...(data?.rows ?? [])].sort((a, b) => metres(a, here) - metres(b, here)) : data?.rows ?? []), [data, here, f.sort]);
-  const marks = useMemo(() => rows.map((j) => ({ id: j.id, lat: j.lat, lng: j.lng, colour: j.overdue ? "#d03223" : j.status === "submitted" ? "#17181a" : j.status === "fix_submitted" ? "#128a60" : "#ff6a13", title: `${j.ref}: ${w[j.category]}, ${j.place}` })), [rows]);
+  const marks = useMemo(() => rows.map((j) => ({ id: j.id, lat: j.lat, lng: j.lng, colour: j.overdue ? "#d03223" : j.status === "submitted" ? "#17181a" : j.status === "fix_submitted" ? "#128a60" : "#f86308", title: `${j.ref}: ${w[j.category]}, ${j.place}` })), [rows]);
   const [narrow, setNarrow] = useState(false), used = [f.priority, f.department, f.where, f.flag, f.sort].filter(Boolean).length;
   const filtered = Boolean(search || f.priority || f.department || f.where || f.flag), tick = leads && view !== "closed" && view !== "waiting", chosen = rows.find((r) => r.id === picked);
   return <>
@@ -73,7 +73,7 @@ export function List({ me, places, leave }: { me: Profile; places: Places | null
 
     {data && rows.length > 0 && f.as === "board" && <div className="board">{COLUMNS.filter(([n]) => leads || n !== "New").map(([name, which]) => { const cards = rows.filter((r) => which.includes(r.status)); return <section key={name} aria-label={name}><h2>{name}<span className="count">{cards.length}</span></h2>{cards.map((j) => <Card key={j.id} j={j} />)}{cards.length === 0 && <p className="small mute">Nothing here.</p>}</section>; })}</div>}
 
-    {f.as === "map" && data && <>{chosen && <Card j={chosen} />}<div className="field-map after"><Suspense fallback={w.wait}><LiveMap marks={marks} selected={picked} onPick={setPicked} label="Open complaints" fit={key} /></Suspense><div className="key small">{[["#17181a", "New"], ["#ff6a13", "Being handled"], ["#128a60", "Waiting"], ["#d03223", "Late"]].map(([c, n]) => <span key={n} style={{ "--c": c } as React.CSSProperties}>{n}</span>)}</div></div></>}
+    {f.as === "map" && data && <>{chosen && <Card j={chosen} />}<div className="field-map after"><Suspense fallback={w.wait}><LiveMap marks={marks} selected={picked} onPick={setPicked} label="Open complaints" fit={key} /></Suspense><div className="key small">{[["#17181a", "New"], ["#f86308", "Being handled"], ["#128a60", "Waiting"], ["#d03223", "Late"]].map(([c, n]) => <span key={n} style={{ "--c": c } as React.CSSProperties}>{n}</span>)}</div></div></>}
     {data && f.as !== "table" && data.counts.active > rows.length && <p className="mute after">Showing the {rows.length} most urgent of {data.counts.active}. Use the filters to see others.</p>}
     {tick && f.as === "table" && ticked.length > 0 && <Bulk ids={ticked} department={me.department} done={async () => { setTicked([]); await reload(); }} />}
   </>;

@@ -69,8 +69,8 @@ export function Home({ w, lang }: Page) {
 
 /** A hole in the road, with a cone beside it. */
 const Hole = () => <svg className="hole" viewBox="0 0 220 90" aria-hidden="true"><path d="M38 60l14-9 17 1 13-8 22 3 19-4 17 9 18 2 5 10-13 8-3 7-24 1-15 5-23-4-20 3-14-7-15-3z" fill="#4b4e53" /><path d="M50 62l12-6 17 1 11-6 18 3 17-3 12 7 16 3-7 8-22 4-16 4-20-4-18 2-11-6z" fill="#0e0f10" /><path d="M8 50l9-3 5 5-8 3zM150 82l8-2 3 4-7 2zM24 76l5-1 2 3-5 1z" fill="#4b4e53" />
-  <path d="M170 74h40l-4-7h-32z" fill="#c94a00" /><path d="M176 67l11-43h6l11 43z" fill="#ff6a13" /><path d="M183 40h14l2.500 10h-19z" fill="#fff" /></svg>;
-const MiniMap = () => <svg className="mini" viewBox="0 0 300 150" aria-hidden="true"><g stroke="#17181a" strokeOpacity=".16" strokeWidth="16" fill="none"><path d="M-10 118C70 96 130 130 310 70" /><path d="M96-10C104 60 88 90 110 160" /><path d="M214-10c-6 50 14 90 4 170" /></g><path d="M158 112c-20-26-30-38-30-54a30 30 0 0 1 60 0c0 16-10 28-30 54z" fill="#17181a" /><circle cx="158" cy="57" r="12" fill="#ff6a13" /></svg>;
+  <path d="M170 74h40l-4-7h-32z" fill="#c94a00" /><path d="M176 67l11-43h6l11 43z" fill="#f86308" /><path d="M183 40h14l2.500 10h-19z" fill="#fff" /></svg>;
+const MiniMap = () => <svg className="mini" viewBox="0 0 300 150" aria-hidden="true"><g stroke="#17181a" strokeOpacity=".16" strokeWidth="16" fill="none"><path d="M-10 118C70 96 130 130 310 70" /><path d="M96-10C104 60 88 90 110 160" /><path d="M214-10c-6 50 14 90 4 170" /></g><path d="M158 112c-20-26-30-38-30-54a30 30 0 0 1 60 0c0 16-10 28-30 54z" fill="#17181a" /><circle cx="158" cy="57" r="12" fill="#f86308" /></svg>;
 
 export function Finder({ w, plain }: Pick<Page, "w"> & { plain?: boolean }) {
   const [ref, setRef] = useState(""), [wrong, setWrong] = useState(false);

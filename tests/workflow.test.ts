@@ -82,9 +82,13 @@ test.each([
   await expect(db.call("create_report", report(over))).rejects.toThrow(code);
 });
 
-test("one address can send ten reports an hour", async () => {
+test("guests on one address can send ten reports an hour, and people with an account still get through", async () => {
   for (let i = 0; i < 10; i++) await db.call("create_report", report(), { ip: "192.0.2.1" });
-  await expect(db.call("create_report", report(), { ip: "192.0.2.1" })).rejects.toThrow("too_many");
+  await expect(db.call("create_report", report(), { ip: "192.0.2.1" })).rejects.toThrow("guest_limit");
+  const mine = { ip: "192.0.2.1", userId: USERS.citizen };
+  for (let i = 0; i < 10; i++) await db.call("create_report", report(), mine);
+  await expect(db.call("create_report", report(), mine)).rejects.toThrow("too_many");
+  await expect(db.call("create_report", report(), { ip: "192.0.2.3", userId: USERS.citizen })).rejects.toThrow("too_many");
   await db.call("create_report", report({ p_token: newToken() }), { ip: "192.0.2.2" });
 });
 

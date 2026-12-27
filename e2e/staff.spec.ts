@@ -269,13 +269,13 @@ test("alerts reach the officer and the citizen", async ({ page, browser }) => {
   await expect(page.getByRole("heading", { name: "My reports" })).toBeVisible();
   await fillReport(page, "Alert lane", { x: 220, y: 60 }, "Dirty or broken public toilet");
   const ref = await sendIt(page), officer = await wide(browser, "officer");
-  await officer.getByRole("button", { name: /^Alerts/ }).click();
+  await officer.getByRole("button", { name: /Alerts$/ }).click();
   await officer.locator(".alerts").getByRole("link", { name: new RegExp(ref) }).first().click();
   await officer.getByLabel("Use a ready reply").selectOption({ index: 1 });
   await officer.getByRole("button", { name: "Send reply" }).click();
   await expect(officer.locator(".chat")).toContainText("Thank you for telling us");
   await page.goto("/#/account");
-  await page.getByRole("button", { name: /^Alerts \(/ }).click();
+  await page.getByRole("button", { name: /^\d+, Alerts$/ }).click();
   await page.locator(".alerts").getByRole("link", { name: new RegExp(`New reply.*${ref}`) }).click();
   await expect(page.locator(".chat")).toContainText("Thank you for telling us");
   await expect(page.getByRole("button", { name: "Alerts", exact: true })).toBeVisible();

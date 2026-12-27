@@ -15,7 +15,7 @@ const font = (name: string, range: string) => `@font-face{font-family:Anek;font-
 const logo = readFileSync(new URL("../public/icon.svg", import.meta.url), "utf8");
 const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>CivicConnect poster</title><style>
 ${font("anek-latin", "U+0-FF,U+2013-2026")}${font("anek-tamil", "U+B80-BFF")}${font("yaldevi-sinhala", "U+D80-DFF,U+200C-200D")}
-@page{size:A4;margin:0}*{box-sizing:border-box;margin:0}body{width:210mm;height:296mm;padding:14mm;background:#ff6a13;color:#17181a;font:500 14pt/1.35 Anek,"Nirmala UI",sans-serif;display:flex;flex-direction:column;gap:8mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+@page{size:A4;margin:0}*{box-sizing:border-box;margin:0}body{width:210mm;height:296mm;padding:14mm;background:#f86308;color:#17181a;font:500 14pt/1.35 Anek,"Nirmala UI",sans-serif;display:flex;flex-direction:column;gap:8mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .board{background:#fff;border:1.6mm solid #17181a;border-radius:5mm;padding:8mm 10mm}h1{font-size:31pt;line-height:1.25;font-weight:700}h1:last-child{font-size:40pt;font-weight:800}
 .scan{flex:1;display:flex;gap:10mm;align-items:center}.qr{flex:none;width:92mm;background:#fff;border-radius:5mm;padding:3mm}.qr svg{display:block;width:100%;height:auto}.scan p+p{margin-top:5mm}.place{font-size:20pt;font-weight:800;line-height:1.15}
 .foot{display:flex;gap:4mm;align-items:center;border-top:1mm dashed #17181a;padding-top:6mm;font-size:12pt}.foot svg{width:14mm;height:14mm;flex:none}.foot b{font-size:18pt;display:block;line-height:1.1}</style>

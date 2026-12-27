@@ -119,6 +119,64 @@ test("a lost connection keeps the form, and sending again makes one complaint", 
   expect(tries).toBe(2);
 });
 
+test("with no signal the report waits, says so, and sends itself when the signal is back", async ({ page, context }) => {
+  await fillReport(page, "Tunnel corner", { x: 90, y: 60 }, "Fallen or dangerous tree");
+  await next(page);
+  await context.setOffline(true);
+  await expect(page.locator(".offline")).toContainText("No connection");
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByRole("alert")).toContainText("it sends itself");
+  await context.setOffline(false);
+  await expect(page.getByText(/^CMB-\d+$/)).toBeVisible();
+  await expect(page.locator(".offline")).toBeHidden();
+});
+
+test("a closed page keeps the photos, and sending again after a lost answer makes one report", async ({ page }) => {
+  await fillReport(page, "Closed tab corner", { x: 60, y: 200 }, "Broken or blocked footpath");
+  await next(page);
+  await page.route("**/rpc/create_report", async (r) => { await r.fetch(); await r.abort(); });
+  const sent = page.waitForRequest("**/rpc/create_report");
+  await page.getByRole("button", { name: "Send report" }).click();
+  const first = (await sent).postDataJSON();
+  await expect(page.getByRole("alert")).toContainText("No connection");
+  await page.unroute("**/rpc/create_report");
+  await page.reload();
+  await expect(page.getByAltText("Your photo 1")).toBeVisible();
+  const again = page.waitForRequest("**/rpc/create_report");
+  await page.getByRole("button", { name: "Send report" }).click();
+  expect((await again).postDataJSON().p_token).toBe(first.p_token);
+  await expect(page.getByText(/^CMB-\d+$/)).toBeVisible();
+  // Nothing of it stays behind as an unfinished report.
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("draft")))).toEqual([]);
+});
+
+test("the site opens with no connection, and a report can be started", async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: "allow" }), page = await context.newPage();
+  await page.goto("/#/report");
+  await expect(page.locator(".pick label").first()).toBeVisible();
+  // Wait until the page's own files are kept.
+  await page.waitForFunction(async () => { const c = await caches.open("civicconnect-1"), have = (await c.keys()).map((r) => r.url), used = performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("/assets/")); return have.length > 1 && used.every((u) => have.includes(u)); });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator(".offline")).toContainText("No connection");
+  await page.locator(".pick").getByText("Blocked drain or canal", { exact: true }).click();
+  await next(page);
+  // The map was never opened here, so it cannot load. The rest of the form still works.
+  await expect(page.locator(".broken")).toContainText("This part did not load");
+  await page.getByLabel("Street or landmark").fill("Temple Road");
+  await context.close();
+});
+
+test("the menu can be skipped, and each page has its own name", async ({ page }) => {
+  await page.goto("/#/results");
+  await expect(page).toHaveTitle("Who fixes it, and how fast · CivicConnect");
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  await page.getByRole("button", { name: "Skip the menu" }).press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+  await page.goto("/#/privacy");
+  await expect(page).toHaveTitle("Your privacy · CivicConnect");
+});
+
 test("missing details, a refused location and a file that is not a photo", async ({ page }) => {
   await noTiles(page);
   await page.goto("/#/report");
@@ -137,6 +195,10 @@ test("missing details, a refused location and a file that is not a photo", async
   await expect(page.locator(".pin")).toHaveCount(0);
   await page.getByLabel("Street or landmark").fill("www.spam.example");
   await expect(page.getByText("Leave out web links.")).toBeVisible();
+  // A report begun from a link is kept as well.
+  await page.goto("/#/report");
+  await expect(page.getByLabel("Street or landmark")).toHaveValue("www.spam.example");
+  await page.getByRole("button", { name: "Start again" }).click();
   await fillReport(page, "Needs words", { x: 160, y: 40 }, "Something else");
   await page.locator("#photo").setInputFiles({ name: "x.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo") });
   await expect(page.getByRole("alert")).toContainText("photo");
@@ -150,6 +212,8 @@ test("an unfinished complaint is kept, and three photos arrive", async ({ page }
   await fillReport(page, "Kept corner", { x: 200, y: 160 }, "Damaged park or playground");
   await page.reload();
   await expect(page.getByText("We kept the report you had not finished.")).toBeVisible();
+  await expect(page.locator(".thumbs img")).toHaveCount(1);
+  await page.getByRole("button", { name: "Remove this photo" }).click();
   for (let i = 1; i <= 3; i++) { await page.locator("#photo").setInputFiles(photo(i * 60)); await expect(page.locator(".thumbs img")).toHaveCount(i); }
   await expect(page.locator("#photo")).toHaveCount(0);
   await page.getByRole("button", { name: "Remove this photo" }).last().click();

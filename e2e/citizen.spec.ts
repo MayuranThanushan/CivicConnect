@@ -159,7 +159,8 @@ test("the site opens with no connection, and a report can be started", async ({ 
   await page.goto("/#/report");
   await expect(page.locator(".pick label").first()).toBeVisible();
   // Wait until the page's own files are kept.
-  await page.waitForFunction(async () => { const c = await caches.open("civicconnect-1"), have = (await c.keys()).map((r) => r.url), used = performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("/assets/")); return have.length > 1 && used.every((u) => have.includes(u)); });
+  // waitForFunction does not wait for an async answer, so this asks again until it is true.
+  await expect.poll(() => page.evaluate(async () => { const c = await caches.open("civicconnect-1"), have = (await c.keys()).map((r) => r.url), used = performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.includes("/assets/")); return have.length > 1 && used.every((u) => have.includes(u)); })).toBe(true);
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator(".offline")).toContainText("No connection");
